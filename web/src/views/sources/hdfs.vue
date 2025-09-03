@@ -1,0 +1,444 @@
+<template>
+  <div class="app-container" style="padding:20px">
+    <el-form :model="paths" label-width="0">
+      <!-- 遍历每条路径配置 -->
+      <div
+        v-for="(item, idx) in paths"
+        :key="idx"
+        class="path-item"
+        style="border:1px solid #ebeef5; padding:16px; margin-bottom:20px; position:relative;"
+      >
+        <!-- 删除整条路径配置 -->
+        <el-button
+          type="danger"
+          icon="el-icon-delete"
+          circle
+          size="mini"
+          style="position:absolute; top:12px; right:12px"
+          @click="removePath(idx)"
+        ></el-button>
+
+        <!-- 第一行：HDFS 路径 + 类型 + 折叠按钮 -->
+        <el-row :gutter="10" align="middle">
+          <el-col :span="10">
+            <el-input
+              v-model="item.path"
+              placeholder="请输入HDFS路径"
+              style="width:100%">
+              <template #prepend>hdfs://</template>
+            </el-input>
+          </el-col>
+
+
+
+          <el-col :span="8">
+             <el-select v-model="item.selectedType" placeholder="选择具体类型" style="width:100%" clearable @change="onTypeChange(item)">
+                <!-- Node类型分组 -->
+                <el-option-group label="NODE类型" v-if= "nodeTypes && nodeTypes.length">
+                    <el-option
+                    v-for="type in nodeTypes"
+                    :key="type"
+                    :label="type"
+                    :value="type">
+                        <span style="float: left">{{ type }}</span>
+                    </el-option>
+                </el-option-group>
+
+                <!-- Edge类型分组 -->
+                <el-option-group label="EDGE类型" v-if="edgeTypes && edgeTypes.length">
+                   <el-option
+                    v-for="type in edgeTypes"
+                    :key="type"
+                    :label="type"
+                    :value="type">
+                        <span style="float: left">{{ type }}</span>
+                    </el-option>
+                </el-option-group>
+             </el-select>
+          </el-col>
+
+        </el-row>
+
+        <el-button
+          type="text"
+          @click="toggleDetails(idx)"
+          style="padding:0; color:#409EFF">
+          <i
+            class="el-icon-arrow-down"
+            :class="{ rotated: item.expanded }"
+            style="transition: transform .3s"
+          ></i>
+          配置详情
+        </el-button>
+
+        <!-- 折叠面板 -->
+        <el-collapse-transition>
+          <div v-show="item.expanded" style="margin-top:16px; padding-top:16px; border-top:1px solid #ebeef5;">
+            <!-- 文件格式 -->
+            <el-form label-width="80px">
+              <el-form-item label="文件格式">
+                <el-radio-group v-model="item.format">
+                  <el-radio label="csv">CSV</el-radio>
+                  <el-radio label="json">JSON</el-radio>
+                </el-radio-group>
+              </el-form-item>
+
+              <!-- CSV 专属配置 -->
+              <template v-if="item.format==='csv'">
+                <el-row :gutter="5" align="middle" class="demo-row compact-layout">
+
+                  <el-col :span="9">
+                    <el-form-item label="Header">
+                      <el-switch v-model="item.hasHeader"></el-switch>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="10">
+                    <el-form-item label="Delimiter">
+                        <el-select v-model="item.delimiter" placeholder="请选择分隔符" style="width:150px">
+                            <el-option label="逗号 (,)" value=","></el-option>
+                            <el-option label="制表符 (\t)" value="\t"></el-option>
+                            <el-option label="分号 (;)" value=";"></el-option>
+                            <el-option label="竖线 (|)" value="|"></el-option>
+                            <el-option label="自定义" value="custom"></el-option>
+                        </el-select>
+                        <el-input
+                            v-if="item.delimiter==='custom'"
+                            v-model="item.customDelimiter"
+                            placeholder="输入自定义分隔符"
+                            style="width:120px; margin-left:10px"
+                        ></el-input>
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+              </template>
+
+              <!-- 解析列信息按钮 -->
+              <el-form-item>
+                <el-button type="primary" @click="parseColumns(item)">
+                  解析列信息
+                </el-button>
+              </el-form-item>
+            </el-form>
+
+            <div v-if="isEdgeType(item.selectedType) && item.columns && item.columns.length" class="edge-mapping">
+
+             <!-- 源点映射 -->
+             <h5>源点类型映射</h5>
+               <el-table :data="item.sourceMapping" border style="width: 100%;" stripe>
+                 <el-table-column prop="name" label="源字段" width="200">
+                    <template #default="scope">
+                       <el-select v-model="scope.row.field" placeholder="选择源字段" style="width:100%">
+                          <el-option
+                             v-for="col in item.columns"
+                             :key="col.key"
+                             :label="col.name"
+                             :value="col.name">
+                          </el-option>
+                       </el-select>
+                    </template>
+                 </el-table-column>
+
+                 <el-table-column label="源点类型的主键属性">
+                    <template #default="scope">
+                       <el-select v-model="scope.row.mappedTo" placeholder="选择主键属性" style="width:100%">
+                          <el-option
+                            v-for="pk in sourceNodePks"
+                            :key="pk"
+                            :label="pk"
+                            :value="pk">
+                          </el-option>
+                       </el-select>
+                    </template>
+                 </el-table-column>
+               </el-table>
+
+               <!-- 目标点映射 -->
+               <h5 style="margin-top: 20px;">目标点类型映射</h5>
+               <el-table :data="[item.targetMapping]" border style="width: 100%;" stripe>
+                 <el-table-column prop="name" label="源字段" width="200">
+                   <template #default="scope">
+                     <el-select v-model="scope.row.field" placeholder="选择源字段" style="width:100%">
+                       <el-option
+                         v-for="col in item.columns"
+                         :key="col.key"
+                         :label="col.name"
+                         :value="col.name">
+                       </el-option>
+                     </el-select>
+                   </template>
+                 </el-table-column>
+
+                 <el-table-column label="目标点类型的主键">
+                   <template #default="scope">
+                     <el-select v-model="scope.row.mappedTo" placeholder="选择主键属性" style="width:100%">
+                       <el-option
+                         v-for="pk in targetNodePks"
+                         :key="pk"
+                         :label="pk"
+                         :value="pk">
+                       </el-option>
+                     </el-select>
+                   </template>
+                 </el-table-column>
+               </el-table>
+             </div>
+
+
+            <!-- 列映射表格 -->
+            <h5>边属性映射</h5>
+            <div v-if="item.columns && item.columns.length" style="margin-top:20px">
+              <el-table
+                :data="item.columns"
+                border
+                style="width: 100%;"
+                stripe
+              >
+                <el-table-column prop="name" label="源字段" width="200">
+                  <template #default="scope">
+                    <el-select
+                      v-model="scope.row.name"
+                      placeholder="字段名"
+                      style="width:100%"
+                      :disabled="true"
+                    >
+                      <el-option
+                        v-for="col in item.columns"
+                        :key="col.key"
+                        :label="col.name"
+                        :value="col.name"
+                      ></el-option>
+                    </el-select>
+                  </template>
+                </el-table-column>
+
+                <el-table-column label="映射属性">
+                  <template #default="scope">
+                    <el-select
+                      v-model="scope.row.mappedTo"
+                      placeholder="选择属性"
+                      style="width:100%"
+                    >
+                      <el-option-group
+                        :label="item.type==='node' ? '节点属性' : '边属性'"
+                      >
+                        <el-option
+                          v-for="attr in item.type==='node' ? nodeAttributes : edgeAttributes"
+                          :key="attr.value"
+                          :label="attr.label"
+                          :value="attr.value"
+                        ></el-option>
+                      </el-option-group>
+                    </el-select>
+                  </template>
+                </el-table-column>
+
+                <el-table-column label="操作" width="80" align="center">
+                  <template #default="scope">
+                    <el-button
+                      type="text"
+                      icon="el-icon-delete"
+                      @click="removeColumn(item, scope.$index)"
+                    ></el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </div>
+        </el-collapse-transition>
+      </div>
+
+
+
+
+
+
+
+      <!-- 新增文件配置 -->
+      <el-button type="primary" icon="el-icon-plus" @click="addPath">
+        添加文件
+      </el-button>
+
+      <!-- 提交/重置 -->
+      <div style="margin-top:30px">
+        <el-button type="success" @click="submitConfig" :disabled="!paths.length">
+          提交配置
+        </el-button>
+        <el-button @click="resetConfig" style="margin-left:10px">重置</el-button>
+      </div>
+    </el-form>
+  </div>
+</template>
+
+<script>
+export default {
+  name: 'FileConfig',
+  data() {
+    return {
+      paths: [],
+      nodeTypes: ["Person", "Company"],
+      edgeTypes: ["Friend", "WorkAt"],
+      // 示例属性列表，真实可从接口拉取
+      nodeAttributes: [
+        { label: 'node_p1', value: 'INT43' },
+        { label: 'node_p2', value: 'STRING' },
+      ],
+
+      edgeAttributes: [
+        { label: 'edge_p1', value: 'STRING' },
+        { label: 'edge_p2', value: 'INT64' },
+      ],
+      sourceNodeType:'',
+      targetNodeType:'',
+      sourceNodePks:["id","name"],
+      targetNodePks:["id","name"],
+      nodeAttrMapping:[],
+      edgeAttrMapping:[]
+    }
+  },
+  created() {
+    // 初始一条
+    this.addPath()
+  },
+  methods: {
+    addPath() {
+      this.paths.push({
+        path: '',
+        selectedType: '',
+        expanded: false,
+        format: 'csv',
+        hasHeader: false,
+        delimiter: ',',
+        customDelimiter: '',
+        columns: [],
+      })
+    },
+    removePath(idx) {
+      this.paths.splice(idx, 1)
+    },
+    toggleDetails(idx) {
+      this.paths[idx].expanded = !this.paths[idx].expanded
+    },
+    parseColumns(item) {
+      // 这里模拟解析；实际请调用后端接口拿列信息
+      item.columns = [
+        { key: 1, name: 'id', mappedTo: '' },
+        { key: 2, name: 'name', mappedTo: '' },
+        { key: 3, name: 'age', mappedTo: '' },
+      ]
+    },
+    removeColumn(item, colIdx) {
+      item.columns.splice(colIdx, 1)
+    },
+    // 调用后端getNodeTypes和getEdgeTypes，封装data中的nodeTypes和edgeTypes
+    getTypes() {
+
+    },
+    // 调用后端 查询node 的schema，包括属性名字和属性类型
+    getNodeSchema() {
+    },
+    // 调用后端查询edge的schema，包括属性名字和属性类型、源点类型及源点主键和主键类型，目标点类型及目标点主键和主键类型
+    getEdgeSchema() {
+    },
+
+
+    onTypeChange(item) {
+        if(this.nodeTypes.includes(item.selectedType)) {
+            item.type = 'node'
+        } else if (this.edgeTypes.includes(item.selectedType)) {
+            item.type = 'edge'
+        } else {
+            item.type = ''
+        }
+        if(item.type === 'edge' && !item.sourceMapping) {
+            item.sourceMapping = {field: '', mappedTo: ''}
+            item.targetMapping = {field: '', mappedTo: ''}
+        }
+    },
+    isEdgeType(type){
+        return this.edgeTypes.includes(type)
+    },
+    isNodeType(type){
+        return this.nodeTypes.includes(type)
+    },
+    submitConfig() {
+      console.log('提交的配置：', this.paths)
+      this.$message.success('已提交，控制台看数据')
+    },
+    resetConfig() {
+      this.paths = []
+    },
+
+    fetchSchemas() {
+        this.loadingSchemas = true
+        getSchemas({})
+            .then(res => {
+                const arr = res.schema || []
+                this.schemas = arr.map(item => ({
+                    label: item,
+                    value: item
+                }))
+                this.schemaLoaded = true
+            })
+            .catch(err => {
+                console.error('fetch schemas error:', err)
+            })
+            .finally(()=>{
+                this.loadingSchemas = false
+            })
+    },
+
+    fetchGraphs() {
+        this.loadingGraphs = true
+        getGraphs({schema: this.form.schema})
+            .then(res => {
+                const arr = res.graph || []
+                this.graphs = arr.map(item => ({
+                    label: item,
+                    value: item
+                }))
+                this.graphLoaded = true
+            })
+            .catch(err => {
+                console.error('fetch graphs error:', err)
+            })
+            .finally(()=>{
+                this.loadingGraphs = false
+            })
+    },
+
+    addGql(){
+        this.form.preHooks.push({gql: ''});
+    },
+
+    deleteGql(index) {
+        if(this.form.preHooks.length > 1) {
+            this.form.preHooks.slice(index, 1);
+        }
+    },
+
+    onSubmit() {
+        saveNebulaConfig(this.form)
+            .then(res => {
+                this.$message('save success')
+            })
+            .catch(err => {
+                console.error('save nebula configs error:', err)
+            })
+    },
+
+    onCancel() {
+      this.$message({
+        message: 'cancel!',
+        type: 'warning'
+      })
+    }
+  }
+}
+</script>
+
+<style scoped>
+.line{
+  text-align: center;
+}
+</style>
+

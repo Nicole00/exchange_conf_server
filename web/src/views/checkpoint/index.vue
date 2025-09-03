@@ -1,0 +1,53 @@
+<template>
+  <div class="app-container">
+    <el-form ref="form" :model="form" label-width="120px">
+      <el-form-item label="checkpoint path">
+        <el-input v-model="form.path" placeholder="/tmp/checkpoint"/>
+      </el-form-item>
+      <el-form-item label="resume">
+      <el-input v-model="form.resume" placeholder=false />
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" @click="onSubmit">确定</el-button>
+      </el-form-item>
+    </el-form>
+  </div>
+</template>
+
+<script>
+import { saveCheckpoint } from '@/api/checkpoint'
+
+export default {
+  data() {
+    return {
+      form: {
+        path: '/tmp/checkpoint',
+        resume: false
+      }
+    }
+  },
+  methods: {
+    onSubmit() {
+      saveCheckpoint({path:this.form.path, resume:this.form.resume}).then(response => {
+        this.$message('save success!')
+      }).catch(
+        error => {
+            this.$message(
+                {
+                  message: error.message,
+                  type: 'error'
+                }
+            )
+        }
+      )
+    }
+  }
+}
+</script>
+
+<style scoped>
+.line{
+  text-align: center;
+}
+</style>
+
