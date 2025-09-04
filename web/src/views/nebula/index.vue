@@ -221,10 +221,14 @@ export default {
         }
     },
 
+    saveGraphName() {
+        this.$store.commit('setGraphName', this.form.graphName)
+    },
     onSubmit() {
         saveNebulaConfig(this.form)
             .then(res => {
                 this.$message('save success')
+                this.saveGraphName()
             })
             .catch(err => {
                 console.error('save nebula configs error:', err)

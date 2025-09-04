@@ -11,18 +11,18 @@ import java.util.List;
 import java.util.Map;
 
 public class SourceConfig {
-    private String              type;
+    private String              sourceType;
     private Map<String, Object> params      = new HashMap<>();
     private List<EdgeConfig>    edgeConfigs = new ArrayList<>();
 
     private List<NodeConfig> nodeConfigs = new ArrayList<>();
 
-    public String getType() {
-        return type;
+    public String getSourceType() {
+        return sourceType;
     }
 
-    public void setType(String type) {
-        this.type = type;
+    public void setSourceType(String sourceType) {
+        this.sourceType = sourceType;
     }
 
     public Map<String, Object> getParams() {

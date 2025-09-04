@@ -180,10 +180,10 @@ public class ExchangeController {
     }
 
     @GetMapping("/getNodeTypes")
-    public GetTypesResponse getNodeTypes(@RequestParam String graphAddr, @RequestParam String user, @RequestParam String password, @RequestParam String graph) {
+    public GetTypesResponse getNodeTypes(@RequestParam String graphName) {
         GetTypesResponse response = new GetTypesResponse();
         try {
-            List<String> nodeTypes = nebulaService.getNodeTypes(graphAddr, user, password, graph);
+            List<String> nodeTypes = nebulaService.getNodeTypes(graphName);
             response.setCode(0);
             response.setTypes(nodeTypes);
             return response;
@@ -194,10 +194,10 @@ public class ExchangeController {
     }
 
     @GetMapping("/getEdgeTypes")
-    public GetTypesResponse getEdgeTypes(@RequestParam String graphAddr, @RequestParam String user, @RequestParam String password, @RequestParam String graph) {
+    public GetTypesResponse getEdgeTypes(@RequestParam String graphName) {
         GetTypesResponse response = new GetTypesResponse();
         try {
-            List<String> edgeTypes = nebulaService.getEdgeTypes(graphAddr, user, password, graph);
+            List<String> edgeTypes = nebulaService.getEdgeTypes(graphName);
             response.setCode(0);
             response.setTypes(edgeTypes);
             return response;
@@ -275,6 +275,7 @@ public class ExchangeController {
 
     @PostMapping("/columns")
     public DataSourceColumnsResponse getColumns(@RequestBody DataSourceConnection connection) {
+        log.info("enter getColumns, connection={}",connection);
         DataSourceColumnsResponse response = new DataSourceColumnsResponse();
         try {
             List<String> columns = dataSourceService.getColumns(connection);
@@ -282,12 +283,13 @@ public class ExchangeController {
             response.setColumns(columns);
             return response;
         } catch (Exception e) {
+            log.error("get columns failed", e);
             response.setMsg(e.getMessage());
             return response;
         }
     }
 
-    @GetMapping("/nodeSchema")
+    @GetMapping("/getNodeSchema")
     public NodeSchemaResponse getNodeSchema(@RequestParam String nodeType) {
         log.info("enter getNodeSchema, graphName={}, nodeType={}", graphName, nodeType);
         NodeSchemaResponse response = new NodeSchemaResponse();
@@ -305,7 +307,7 @@ public class ExchangeController {
     }
 
 
-    @GetMapping("/edgeSchema")
+    @GetMapping("/getEdgeSchema")
     public EdgeSchemaResponse getEdgeSchema(@RequestParam String edgeType) {
         log.info("enter getEdgeSchema, graphName={}, edgeType={}", graphName, edgeType);
         EdgeSchemaResponse response = new EdgeSchemaResponse();
@@ -332,7 +334,6 @@ public class ExchangeController {
                 }
             }
             response.setDstPks(dstNodePks);
-            response.setProperties(edgeTypeSchema.getDstNode().getProps());
             response.setCode(0);
             return response;
         } catch (Exception e) {

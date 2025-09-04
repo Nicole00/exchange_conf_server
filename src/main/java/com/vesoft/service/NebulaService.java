@@ -82,7 +82,7 @@ public class NebulaService {
         }
     }
 
-    public List<String> getNodeTypes(String graphAddr, String user, String passwd, String graph) throws Exception {
+    public List<String> getNodeTypes(String graph) throws Exception {
         String       graphType = getGraphType(client, graph);
         ResultSet    res       = client.execute(String.format("call describe_graph_type('%s') filter entity_type='Node' return type_name", graphType));
         List<String> nodeTypes = new ArrayList<>();
@@ -92,7 +92,7 @@ public class NebulaService {
         return nodeTypes;
     }
 
-    public List<String> getEdgeTypes(String graphAddr, String user, String passwd, String graph) throws Exception {
+    public List<String> getEdgeTypes(String graph) throws Exception {
         String       graphType = getGraphType(client, graph);
         ResultSet    res       = client.execute(String.format("call describe_graph_type('%s') filter entity_type='Edge' return type_name", graphType));
         List<String> edgeTypes = new ArrayList<>();
@@ -116,10 +116,10 @@ public class NebulaService {
             ResultSet.Record row  = res.next();
             Property         prop = new Property();
             prop.setName(row.get("property_name").asString());
+            prop.setDataType(row.get("data_type").asString());
             prop.setNullable(row.get("nullable").asBoolean());
-            if (row.get("primary_key").isNull()) {
-                prop.setPk(false);
-            } else {
+            if (!row.get("primary_key").isNull()
+                    && row.get("primary_key").asString().equals("Y")) {
                 prop.setPk(true);
             }
             if (row.get("default").asString().isEmpty()) {
@@ -154,6 +154,7 @@ public class NebulaService {
             }
             props.add(prop);
         }
+        edgeSchema.setProps(props);
 
         // get src node type and dst node type
         res = client.execute(String.format("CALL describe_graph_type('%s') filter entity_type='Edge' return type_pattern", graphType));

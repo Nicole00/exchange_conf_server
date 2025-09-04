@@ -36,4 +36,13 @@ public class DataSourceConnection {
     public void setConfigPath(String configPath) {
         this.configPath = configPath;
     }
+
+    @Override
+    public String toString() {
+        return "DataSourceConnection{" +
+                "type=" + type +
+                ", connectionParam=" + connectionParam +
+                ", configPath='" + configPath + '\'' +
+                '}';
+    }
 }

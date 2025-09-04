@@ -115,7 +115,7 @@ public class DataSourceService {
 
 
     private List<String> getFileColumns(DataSourceConnection connection) throws Exception {
-        String  path      = connection.getConfigPath();
+        String  path      = connection.getConnectionParam().get("path");
         String  format    = connection.getConnectionParam().getOrDefault("format", "CSV");
         String  delimiter = connection.getConnectionParam().getOrDefault("delimiter", ",");
         Boolean header    = Boolean.parseBoolean(connection.getConnectionParam().getOrDefault("header", "false"));

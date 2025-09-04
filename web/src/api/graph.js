@@ -36,7 +36,7 @@ export function getGraphs(data) {
 // 获取当前图中的点类型
 export function getNodeTypes(data) {
     return request({
-        url: '/api/datasource/nodeTypes',
+        url: '/api/datasource/getNodeTypes',
         method: 'get',
         params: {
             graphName: data.graphName
@@ -47,7 +47,7 @@ export function getNodeTypes(data) {
 // 获取当前图中的边类型
 export function getEdgeTypes(data){
     return request({
-        url: '/api/datasource/edgeTypes',
+        url: '/api/datasource/getEdgeTypes',
         method: 'get',
         params:{
             graphName: data.graphName

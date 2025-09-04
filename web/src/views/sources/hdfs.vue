@@ -1,6 +1,6 @@
 <template>
   <div class="app-container" style="padding:20px">
-    <el-form :model="paths" label-width="0">
+
       <!-- 遍历每条路径配置 -->
       <div
         v-for="(item, idx) in paths"
@@ -25,12 +25,14 @@
               v-model="item.path"
               placeholder="请输入HDFS路径"
               style="width:100%">
-              <template #prepend>hdfs://</template>
+              <template #prepend>path</template>
             </el-input>
           </el-col>
 
           <el-col :span="8">
-             <el-select v-model="item.selectedType" placeholder="选择具体类型" style="width:100%" clearable @change="onTypeChange(item)">
+             <el-select v-model="item.selectedType" placeholder="选择Nebula 节点或边类型"
+             :loading="typesLoading"
+             style="width:100%" clearable @change="onTypeChange(item)">
                 <!-- Node类型分组 -->
                 <el-option-group label="NODE类型" v-if="nodeTypes && nodeTypes.length">
                     <el-option
@@ -110,8 +112,13 @@
 
               <!-- 解析列信息按钮 -->
               <el-form-item>
-                <el-button type="primary" @click="parseColumns(item)">
-                  解析列信息
+                <el-button
+                  type="primary"
+                  @click="parseColumns(item)"
+                  :loading="item.loadingColumns"
+                  :disabled="!item.path"
+                >
+                  {{ item.loadingColumns ? '解析中...' : '解析列信息' }}
                 </el-button>
               </el-form-item>
             </el-form>
@@ -137,7 +144,7 @@
                     <template #default="scope">
                        <el-select v-model="scope.row.nebulaField" placeholder="选择主键属性" style="width:100%">
                           <el-option
-                            v-for="pk in sourceNodePks"
+                            v-for="pk in item.sourceNodePks"
                             :key="pk"
                             :label="pk"
                             :value="pk">
@@ -162,7 +169,7 @@
                  icon="el-icon-plus"
                  @click="addSourceMapping(item)"
                  style="margin-top: 10px;"
-                 v-if="item.sourceMapping.length < sourceNodePks.length">
+                 v-if="item.sourceMapping.length < item.sourceNodePks.length">
                  添加源点映射
                </el-button>
 
@@ -186,7 +193,7 @@
                    <template #default="scope">
                      <el-select v-model="scope.row.nebulaField" placeholder="选择主键属性" style="width:100%">
                        <el-option
-                         v-for="pk in targetNodePks"
+                         v-for="pk in item.targetNodePks"
                          :key="pk"
                          :label="pk"
                          :value="pk">
@@ -211,14 +218,14 @@
                  icon="el-icon-plus"
                  @click="addTargetMapping(item)"
                  style="margin-top: 10px;"
-                 v-if="item.targetMapping.length < targetNodePks.length">
+                 v-if="item.targetMapping.length < item.targetNodePks.length">
                  添加目标点映射
                </el-button>
              </div>
 
             <!-- 列映射表格 -->
             <h5>属性映射</h5>
-            <div v-if="item.columns && item.columns.length" style="margin-top:20px">
+            <div v-if="item.columns && item.columns.length > 0" style="margin-top:20px">
               <el-table :data="item.attrMapping" border style="width: 100%;" stripe>
                 <el-table-column prop="name" label="源字段" width="200">
                   <template #default="scope">
@@ -246,10 +253,10 @@
                         :label="item.type==='node' ? '节点属性' : '边属性'"
                       >
                         <el-option
-                          v-for="attr in item.type==='node' ? nodeAttributes : edgeAttributes"
-                          :key="attr.value"
-                          :label="attr.label"
-                          :value="attr.value"
+                          v-for="attr in item.type==='node' ? item.nodeAttributes : item.edgeAttributes"
+                          :key="attr.name"
+                          :label="`${attr.name} (${attr.dataType})`"
+                          :value="attr.name"
                         ></el-option>
                       </el-option-group>
                     </el-select>
@@ -288,38 +295,53 @@
 </template>
 
 <script>
+import { getColumns } from '@/api/source'
+import { getNodeTypes, getEdgeTypes, getNodeSchema, getEdgeSchema } from '@/api/graph'
+
 export default {
+  computed: {
+    graphName() {
+        return this.$store.state.graphName
+    },
+    isEdgeType(){
+      return (type) => this.edgeTypes.includes(type)
+    },
+    isNodeType(){
+      return (type) => this.nodeTypes.includes(type)
+    },
+  },
   name: 'FileConfig',
   data() {
     return {
       paths: [],
-      nodeTypes: ["Person", "Company"],
-      edgeTypes: ["Friend", "WorkAt"],
-      // 示例属性列表，真实可从接口拉取
-      nodeAttributes: [
-        { label: 'node_p1', value: 'INT43' },
-        { label: 'node_p2', value: 'STRING' },
-      ],
-
-      edgeAttributes: [
-        { label: 'edge_p1', value: 'STRING' },
-        { label: 'edge_p2', value: 'INT64' },
-      ],
-      sourceNodeType:'',
-      targetNodeType:'',
-      sourceNodePks:["id","name"],
-      targetNodePks:["id","name"],
-      nodeAttrMapping:[],
-      edgeAttrMapping:[]
+      nodeTypes: [],
+      edgeTypes: [],
+      typesLoading: false,
+      typesLoaded: false
+    }
+  },
+  watch: {
+    graphName: {
+        immediate: true,
+        handler(newVal) {
+            if (newVal) {
+                this.fetchTypes()
+            }
+        }
     }
   },
   created() {
     // 初始一条
     this.addPath()
+    console.info('current graph name:', this.graphName)
+    if(this.graphName) {
+        this.fetchTypes()
+    }
   },
   methods: {
     addPath() {
       this.paths.push({
+        sourceType: 'HDFS',
         path: '',
         selectedType: '',
         expanded: false,
@@ -330,7 +352,16 @@ export default {
         columns: [],
         attrMapping: [],
         sourceMapping: [],
-        targetMapping: []
+        targetMapping: [],
+        nodeAttributes: [],
+        edgeAttributes: [],
+        sourceNodeType:'',
+        targetNodeType:'',
+        sourceNodePks:[],
+        targetNodePks:[],
+        nodeAttrMapping:[],
+        edgeAttrMapping:[],
+        loadingColumns: false
       })
     },
     removePath(idx) {
@@ -339,25 +370,147 @@ export default {
     toggleDetails(idx) {
       this.paths[idx].expanded = !this.paths[idx].expanded
     },
-    parseColumns(item) {
-      // 这里模拟解析；实际请调用后端接口拿列信息
-      item.columns = ['id', 'name', 'age']
-      // 初始化列映射数据
-      item.attrMapping = item.columns.map(col => {
-         return {sourceField: col, nebulaField: ''};
-       });
+
+    onTypeChange(item) {
+      this.fetchTypes()
+
+      if(this.nodeTypes.includes(item.selectedType)) {
+        item.type = 'node'
+      } else if (this.edgeTypes.includes(item.selectedType)) {
+        item.type = 'edge'
+      } else {
+        item.type = ''
+      }
+      this.parseSchema(item)
     },
+
+   // 调用后端getNodeTypes和getEdgeTypes，封装 nodeTypes和edgeTypes
+    fetchTypes() {
+        this.typesLoading = true
+        getNodeTypes({graphName: this.graphName})
+            .then(res => {
+                this.nodeTypes = res.types || []
+            })
+            .catch(err => {
+                console.error('fetch node types error:', err)
+            })
+
+        getEdgeTypes({graphName: this.graphName})
+            .then(res => {
+                this.edgeTypes = res.types || []
+                this.typesLoaded = true
+            })
+            .catch(err => {
+                console.error('fetch edge types error:', err)
+            })
+            .finally(() => {
+                this.typesLoading = false
+            })
+    },
+
+    // 调用后端API解析列信息
+    async parseColumns(item) {
+      if (!item.path) {
+        this.$message.warning('请先输入HDFS路径')
+        return
+      }
+      item.loadingColumns = true
+      try {
+        // 构建请求 源数据列信息的 参数
+        const requestData = {
+          type: 'HDFS', // 根据实际情况设置数据源类型
+          connectionParam: {
+            path: item.path,
+            format: item.format,
+            header: item.hasHeader,
+            delimiter: item.delimiter === 'custom' ? item.customDelimiter : item.delimiter
+          }
+        }
+
+        const response = await getColumns(requestData)
+
+        if (response.code === 0) {
+          item.columns = response.columns || []
+          // 初始化列映射数据
+          item.attrMapping = item.columns.map(col => {
+            return { sourceField: col, nebulaField: '' }
+          })
+          console.log('初始化后的attrMapping:', item.attrMapping)
+          this.$message.success('列信息解析成功')
+          this.$forceUpdate()
+        } else {
+          this.$message.error(response.msg || '解析列信息失败')
+        }
+      } catch (error) {
+        console.error('解析列信息出错:', error)
+        this.$message.error('解析列信息失败: ' + (error.message || '未知错误'))
+      } finally {
+        item.loadingColumns = false
+      }
+
+    },
+
+    async parseSchema(item) {
+      // 获取nodetype 或者edge 的schema信息，封装nodeAttributes，edgeAttributes，sourceNodeType，targetNodeType，sourceNodePks，targetNodePks
+      if(this.isNodeType(item.selectedType)) {
+        const nodeSchemaRes = await getNodeSchema({
+            graphName: this.graphName,
+            nodeType: item.selectedType
+        })
+        if (nodeSchemaRes.code != 0) {
+            console.error('get node schema error:', nodeSchemaRes.msg)
+            return
+        }
+        item.nodeAttributes = []
+        nodeSchemaRes.properties.forEach(prop => {
+            item.nodeAttributes.push({
+                name: prop.name,
+                dataType: prop.dataType,
+                isPk: prop.isPk
+            })
+        })
+      } else {
+        const edgeSchemaRes = await getEdgeSchema({
+            graphName: this.graphName,
+            edgeType: item.selectedType
+        })
+        if (edgeSchemaRes.code != 0) {
+            console.error('get edge schema error:', edgeSchemaRes.msg)
+            return
+        }
+        item.edgeAttributes = []
+        edgeSchemaRes.properties.forEach(prop => {
+            item.edgeAttributes.push({
+                name: prop.name,
+                dataType: prop.dataType,
+                isPk: prop.isPk
+            })
+        })
+        item.sourceNodeType = edgeSchemaRes.srcNodeType
+        item.targetNodeType = edgeSchemaRes.dstNodeType
+        item.sourceNodePks = []
+        edgeSchemaRes.srcPks.forEach(prop => {
+            item.sourceNodePks.push(prop.name)
+        })
+        item.targetNodePks = []
+        edgeSchemaRes.dstPks.forEach(prop => {
+            item.targetNodePks.push(prop.name)
+        })
+        this.initEdgeMappings(item);
+      }
+    },
+
     removeColumn(item, colIdx) {
       item.attrMapping.splice(colIdx, 1)
     },
 
     // 添加源点映射
     addSourceMapping(item) {
-      if (item.sourceMapping.length < this.sourceNodePks.length) {
+      if (item.sourceMapping.length < item.sourceNodePks.length) {
         const nextPkIndex = item.sourceMapping.length;
         item.sourceMapping.push({
           sourceField: '',
-          nebulaField: this.sourceNodePks[nextPkIndex] || ''
+          nebulaField: item.sourceNodePks[nextPkIndex] || ''
         });
       }
     },
@@ -371,11 +524,11 @@ export default {
 
     // 添加目标点映射
     addTargetMapping(item) {
-      if (item.targetMapping.length < this.targetNodePks.length) {
+      if (item.targetMapping.length < item.targetNodePks.length) {
         const nextPkIndex = item.targetMapping.length;
         item.targetMapping.push({
           sourceField: '',
-          nebulaField: this.targetNodePks[nextPkIndex] || ''
+          nebulaField: item.targetNodePks[nextPkIndex] || ''
         });
       }
     },
@@ -387,29 +540,6 @@ export default {
       }
     },
 
-    // 调用后端getNodeTypes和getEdgeTypes，封装data中的nodeTypes和edgeTypes
-    getTypes() {
-
-    },
-    // 调用后端 查询node 的schema，包括属性名字和属性类型
-    getNodeSchema() {
-    },
-    // 调用后端查询edge的schema，包括属性名字和属性类型、源点类型及源点主键和主键类型，目标点类型及目标点主键和主键类型
-    getEdgeSchema() {
-    },
-
-    onTypeChange(item) {
-      if(this.nodeTypes.includes(item.selectedType)) {
-        item.type = 'node'
-        // 调用后端接口，查询nodetype的schema
-      } else if (this.edgeTypes.includes(item.selectedType)) {
-        item.type = 'edge'
-        // 初始化源点和目标点映射
-        this.initEdgeMappings(item);
-      } else {
-        item.type = ''
-      }
-    },
 
     // 初始化边映射
     initEdgeMappings(item) {
@@ -418,7 +548,7 @@ export default {
       item.targetMapping = [];
 
       // 初始化源点映射
-      this.sourceNodePks.forEach((pk, index) => {
+      item.sourceNodePks.forEach((pk, index) => {
           item.sourceMapping.push({
             sourceField: '',
             nebulaField: pk
@@ -426,7 +556,7 @@ export default {
       });
 
       // 初始化目标点映射
-      this.targetNodePks.forEach((pk, index) => {
+      item.targetNodePks.forEach((pk, index) => {
           item.targetMapping.push({
             sourceField: '',
             nebulaField: pk
@@ -434,12 +564,6 @@ export default {
       });
     },
 
-    isEdgeType(type){
-      return this.edgeTypes.includes(type)
-    },
-    isNodeType(type){
-      return this.nodeTypes.includes(type)
-    },
     submitConfig() {
       console.log('提交的配置：', this.paths)
       this.$message.success('已提交，控制台看数据')

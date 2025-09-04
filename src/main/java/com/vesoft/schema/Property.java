@@ -7,6 +7,7 @@ package com.vesoft.schema;
 
 public class Property {
     private String name;
+    private String dataType;
     private boolean isPk;
     private boolean nullable;
     private boolean hasDefault;
@@ -17,6 +18,14 @@ public class Property {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getDataType() {
+        return dataType;
+    }
+
+    public void setDataType(String dataType) {
+        this.dataType = dataType;
     }
 
     public boolean isPk() {

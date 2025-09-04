@@ -50,7 +50,7 @@ public class ConfigService {
 
         List<SourceConfig> sourceConfigs = new ArrayList<>();
         SourceConfig       hiveSource    = new SourceConfig();
-        hiveSource.setType("HIVE");
+        hiveSource.setSourceType("HIVE");
         hiveSource.getParams().put("uris", "thrift://192.168.8.149:9083");
         hiveSource.getParams().put("defaultFs", "hdfs://192.168.8.149:9000");
         hiveSource.getParams().put("statement", "select * from movie.actor");
@@ -63,7 +63,7 @@ public class ConfigService {
         hiveSource.setNodeConfigs(Arrays.asList(nodeConfig));
 
         SourceConfig jdbcSource = new SourceConfig();
-        jdbcSource.setType("JDBC");
+        jdbcSource.setSourceType("JDBC");
         jdbcSource.getParams().put("url", "jdbc:mysql://192.168.8.149:3306/movie");
         jdbcSource.getParams().put("driver", "com.mysql.cj.jdbc.Driver");
         jdbcSource.getParams().put("user", "nebula");
@@ -143,8 +143,8 @@ public class ConfigService {
         List<ConfigObject> sourceList = new ArrayList<>();
         for (SourceConfig sourceConfig : request.getSourceConfigs()) {
             Map<String, Object> sourceMap = new LinkedHashMap<>();
-            sourceMap.put("type", sourceConfig.getType());
-            switch (DataSourceType.valueOf(sourceConfig.getType())) {
+            sourceMap.put("type", sourceConfig.getSourceType());
+            switch (DataSourceType.valueOf(sourceConfig.getSourceType())) {
                 case HDFS:
                 case LOCAL:
                     sourceMap.put("path", sourceConfig.getParams().get("path"));

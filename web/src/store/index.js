@@ -13,7 +13,23 @@ const store = new Vuex.Store({
     settings,
     user
   },
-  getters
+  state: {
+    graphName: ''
+  },
+  mutations: {
+    setGraphName(state, name) {
+      state.graphName = name
+    }
+  },
+  actions: {
+    updateGraphName({ commit }, name) {
+      commit('setGraphName', name)
+    }
+  },
+  getters: {
+    ...getters,
+    getGraphName: state => state.graphName
+  }
 })
 
 export default store
