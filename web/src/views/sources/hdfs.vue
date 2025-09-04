@@ -29,12 +29,10 @@
             </el-input>
           </el-col>
 
-
-
           <el-col :span="8">
              <el-select v-model="item.selectedType" placeholder="选择具体类型" style="width:100%" clearable @change="onTypeChange(item)">
                 <!-- Node类型分组 -->
-                <el-option-group label="NODE类型" v-if= "nodeTypes && nodeTypes.length">
+                <el-option-group label="NODE类型" v-if="nodeTypes && nodeTypes.length">
                     <el-option
                     v-for="type in nodeTypes"
                     :key="type"
@@ -56,7 +54,6 @@
                 </el-option-group>
              </el-select>
           </el-col>
-
         </el-row>
 
         <el-button
@@ -86,7 +83,6 @@
               <!-- CSV 专属配置 -->
               <template v-if="item.format==='csv'">
                 <el-row :gutter="5" align="middle" class="demo-row compact-layout">
-
                   <el-col :span="9">
                     <el-form-item label="Header">
                       <el-switch v-model="item.hasHeader"></el-switch>
@@ -121,18 +117,17 @@
             </el-form>
 
             <div v-if="isEdgeType(item.selectedType) && item.columns && item.columns.length" class="edge-mapping">
-
              <!-- 源点映射 -->
              <h5>源点类型映射</h5>
                <el-table :data="item.sourceMapping" border style="width: 100%;" stripe>
                  <el-table-column prop="name" label="源字段" width="200">
                     <template #default="scope">
-                       <el-select v-model="scope.row.field" placeholder="选择源字段" style="width:100%">
+                       <el-select v-model="scope.row.sourceField" placeholder="选择源字段" style="width:100%">
                           <el-option
                              v-for="col in item.columns"
-                             :key="col.key"
-                             :label="col.name"
-                             :value="col.name">
+                             :key="col"
+                             :label="col"
+                             :value="col">
                           </el-option>
                        </el-select>
                     </template>
@@ -140,7 +135,7 @@
 
                  <el-table-column label="源点类型的主键属性">
                     <template #default="scope">
-                       <el-select v-model="scope.row.mappedTo" placeholder="选择主键属性" style="width:100%">
+                       <el-select v-model="scope.row.nebulaField" placeholder="选择主键属性" style="width:100%">
                           <el-option
                             v-for="pk in sourceNodePks"
                             :key="pk"
@@ -150,19 +145,38 @@
                        </el-select>
                     </template>
                  </el-table-column>
+
+                 <el-table-column label="操作" width="80" align="center" v-if="item.sourceMapping.length > 1">
+                   <template #default="scope">
+                     <el-button
+                       type="text"
+                       icon="el-icon-delete"
+                       @click="removeSourceMapping(item, scope.$index)"
+                     ></el-button>
+                   </template>
+                 </el-table-column>
                </el-table>
+
+               <el-button
+                 type="text"
+                 icon="el-icon-plus"
+                 @click="addSourceMapping(item)"
+                 style="margin-top: 10px;"
+                 v-if="item.sourceMapping.length < sourceNodePks.length">
+                 添加源点映射
+               </el-button>
 
                <!-- 目标点映射 -->
                <h5 style="margin-top: 20px;">目标点类型映射</h5>
-               <el-table :data="[item.targetMapping]" border style="width: 100%;" stripe>
+               <el-table :data="item.targetMapping" border style="width: 100%;" stripe>
                  <el-table-column prop="name" label="源字段" width="200">
                    <template #default="scope">
-                     <el-select v-model="scope.row.field" placeholder="选择源字段" style="width:100%">
+                     <el-select v-model="scope.row.sourceField" placeholder="选择源字段" style="width:100%">
                        <el-option
                          v-for="col in item.columns"
-                         :key="col.key"
-                         :label="col.name"
-                         :value="col.name">
+                         :key="col"
+                         :label="col"
+                         :value="col">
                        </el-option>
                      </el-select>
                    </template>
@@ -170,7 +184,7 @@
 
                  <el-table-column label="目标点类型的主键">
                    <template #default="scope">
-                     <el-select v-model="scope.row.mappedTo" placeholder="选择主键属性" style="width:100%">
+                     <el-select v-model="scope.row.nebulaField" placeholder="选择主键属性" style="width:100%">
                        <el-option
                          v-for="pk in targetNodePks"
                          :key="pk"
@@ -180,32 +194,43 @@
                      </el-select>
                    </template>
                  </el-table-column>
+
+                 <el-table-column label="操作" width="80" align="center" v-if="item.targetMapping.length > 1">
+                   <template #default="scope">
+                     <el-button
+                       type="text"
+                       icon="el-icon-delete"
+                       @click="removeTargetMapping(item, scope.$index)"
+                     ></el-button>
+                   </template>
+                 </el-table-column>
                </el-table>
+
+               <el-button
+                 type="text"
+                 icon="el-icon-plus"
+                 @click="addTargetMapping(item)"
+                 style="margin-top: 10px;"
+                 v-if="item.targetMapping.length < targetNodePks.length">
+                 添加目标点映射
+               </el-button>
              </div>
 
-
             <!-- 列映射表格 -->
-            <h5>边属性映射</h5>
+            <h5>属性映射</h5>
             <div v-if="item.columns && item.columns.length" style="margin-top:20px">
-              <el-table
-                :data="item.columns"
-                border
-                style="width: 100%;"
-                stripe
-              >
+              <el-table :data="item.attrMapping" border style="width: 100%;" stripe>
                 <el-table-column prop="name" label="源字段" width="200">
                   <template #default="scope">
                     <el-select
-                      v-model="scope.row.name"
+                      v-model="scope.row.sourceField"
                       placeholder="字段名"
-                      style="width:100%"
-                      :disabled="true"
-                    >
+                      style="width:100%">
                       <el-option
                         v-for="col in item.columns"
-                        :key="col.key"
-                        :label="col.name"
-                        :value="col.name"
+                        :key="col"
+                        :label="col"
+                        :value="col"
                       ></el-option>
                     </el-select>
                   </template>
@@ -214,10 +239,9 @@
                 <el-table-column label="映射属性">
                   <template #default="scope">
                     <el-select
-                      v-model="scope.row.mappedTo"
+                      v-model="scope.row.nebulaField"
                       placeholder="选择属性"
-                      style="width:100%"
-                    >
+                      style="width:100%">
                       <el-option-group
                         :label="item.type==='node' ? '节点属性' : '边属性'"
                       >
@@ -246,12 +270,6 @@
           </div>
         </el-collapse-transition>
       </div>
-
-
-
-
-
-
 
       <!-- 新增文件配置 -->
       <el-button type="primary" icon="el-icon-plus" @click="addPath">
@@ -310,6 +328,9 @@ export default {
         delimiter: ',',
         customDelimiter: '',
         columns: [],
+        attrMapping: [],
+        sourceMapping: [],
+        targetMapping: []
       })
     },
     removePath(idx) {
@@ -320,15 +341,52 @@ export default {
     },
     parseColumns(item) {
       // 这里模拟解析；实际请调用后端接口拿列信息
-      item.columns = [
-        { key: 1, name: 'id', mappedTo: '' },
-        { key: 2, name: 'name', mappedTo: '' },
-        { key: 3, name: 'age', mappedTo: '' },
-      ]
+      item.columns = ['id', 'name', 'age']
+      // 初始化列映射数据
+      item.attrMapping = item.columns.map(col => {
+         return {sourceField: col, nebulaField: ''};
+       });
     },
     removeColumn(item, colIdx) {
-      item.columns.splice(colIdx, 1)
+      item.attrMapping.splice(colIdx, 1)
     },
+
+    // 添加源点映射
+    addSourceMapping(item) {
+      if (item.sourceMapping.length < this.sourceNodePks.length) {
+        const nextPkIndex = item.sourceMapping.length;
+        item.sourceMapping.push({
+          sourceField: '',
+          nebulaField: this.sourceNodePks[nextPkIndex] || ''
+        });
+      }
+    },
+
+    // 删除源点映射
+    removeSourceMapping(item, index) {
+      if (item.sourceMapping.length > 1) {
+        item.sourceMapping.splice(index, 1);
+      }
+    },
+
+    // 添加目标点映射
+    addTargetMapping(item) {
+      if (item.targetMapping.length < this.targetNodePks.length) {
+        const nextPkIndex = item.targetMapping.length;
+        item.targetMapping.push({
+          sourceField: '',
+          nebulaField: this.targetNodePks[nextPkIndex] || ''
+        });
+      }
+    },
+
+    // 删除目标点映射
+    removeTargetMapping(item, index) {
+      if (item.targetMapping.length > 1) {
+        item.targetMapping.splice(index, 1);
+      }
+    },
+
     // 调用后端getNodeTypes和getEdgeTypes，封装data中的nodeTypes和edgeTypes
     getTypes() {
 
@@ -340,25 +398,47 @@ export default {
     getEdgeSchema() {
     },
 
-
     onTypeChange(item) {
-        if(this.nodeTypes.includes(item.selectedType)) {
-            item.type = 'node'
-        } else if (this.edgeTypes.includes(item.selectedType)) {
-            item.type = 'edge'
-        } else {
-            item.type = ''
-        }
-        if(item.type === 'edge' && !item.sourceMapping) {
-            item.sourceMapping = {field: '', mappedTo: ''}
-            item.targetMapping = {field: '', mappedTo: ''}
-        }
+      if(this.nodeTypes.includes(item.selectedType)) {
+        item.type = 'node'
+        // 调用后端接口，查询nodetype的schema
+      } else if (this.edgeTypes.includes(item.selectedType)) {
+        item.type = 'edge'
+        // 初始化源点和目标点映射
+        this.initEdgeMappings(item);
+      } else {
+        item.type = ''
+      }
     },
+
+    // 初始化边映射
+    initEdgeMappings(item) {
+      // 清空现有映射
+      item.sourceMapping = [];
+      item.targetMapping = [];
+
+      // 初始化源点映射
+      this.sourceNodePks.forEach((pk, index) => {
+          item.sourceMapping.push({
+            sourceField: '',
+            nebulaField: pk
+          });
+      });
+
+      // 初始化目标点映射
+      this.targetNodePks.forEach((pk, index) => {
+          item.targetMapping.push({
+            sourceField: '',
+            nebulaField: pk
+          });
+      });
+    },
+
     isEdgeType(type){
-        return this.edgeTypes.includes(type)
+      return this.edgeTypes.includes(type)
     },
     isNodeType(type){
-        return this.nodeTypes.includes(type)
+      return this.nodeTypes.includes(type)
     },
     submitConfig() {
       console.log('提交的配置：', this.paths)
@@ -366,71 +446,7 @@ export default {
     },
     resetConfig() {
       this.paths = []
-    },
-
-    fetchSchemas() {
-        this.loadingSchemas = true
-        getSchemas({})
-            .then(res => {
-                const arr = res.schema || []
-                this.schemas = arr.map(item => ({
-                    label: item,
-                    value: item
-                }))
-                this.schemaLoaded = true
-            })
-            .catch(err => {
-                console.error('fetch schemas error:', err)
-            })
-            .finally(()=>{
-                this.loadingSchemas = false
-            })
-    },
-
-    fetchGraphs() {
-        this.loadingGraphs = true
-        getGraphs({schema: this.form.schema})
-            .then(res => {
-                const arr = res.graph || []
-                this.graphs = arr.map(item => ({
-                    label: item,
-                    value: item
-                }))
-                this.graphLoaded = true
-            })
-            .catch(err => {
-                console.error('fetch graphs error:', err)
-            })
-            .finally(()=>{
-                this.loadingGraphs = false
-            })
-    },
-
-    addGql(){
-        this.form.preHooks.push({gql: ''});
-    },
-
-    deleteGql(index) {
-        if(this.form.preHooks.length > 1) {
-            this.form.preHooks.slice(index, 1);
-        }
-    },
-
-    onSubmit() {
-        saveNebulaConfig(this.form)
-            .then(res => {
-                this.$message('save success')
-            })
-            .catch(err => {
-                console.error('save nebula configs error:', err)
-            })
-    },
-
-    onCancel() {
-      this.$message({
-        message: 'cancel!',
-        type: 'warning'
-      })
+      this.addPath()
     }
   }
 }
@@ -440,5 +456,7 @@ export default {
 .line{
   text-align: center;
 }
+.rotated {
+  transform: rotate(180deg);
+}
 </style>
-
