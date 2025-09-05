@@ -19,6 +19,7 @@ import com.vesoft.dal.GetTypesResponse;
 import com.vesoft.dal.NebulaConfigRequest;
 import com.vesoft.dal.NodeSchemaResponse;
 import com.vesoft.dal.NodeType;
+import com.vesoft.nebula.proto.common.Common;
 import com.vesoft.schema.Property;
 import com.vesoft.service.ConfigService;
 import com.vesoft.service.DataSourceService;
@@ -26,6 +27,10 @@ import com.vesoft.service.NebulaService;
 import com.vesoft.utils.ConfigRequest;
 import com.vesoft.utils.DataSourceConnection;
 import com.vesoft.utils.DataSourceType;
+import com.vesoft.utils.EdgeConfig;
+import com.vesoft.utils.NodeConfig;
+import com.vesoft.utils.SourceConfig;
+import com.vesoft.utils.WriteMode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,6 +63,8 @@ public class ExchangeController {
 
     private NebulaConfigRequest nebulaConfig;
 
+    private List<SourceConfig> sourceConfigs = new ArrayList<>();
+
     private String graphAddr;
     private String username;
     private String password;
@@ -65,7 +72,7 @@ public class ExchangeController {
     private String graphName;
 
     private String  errorPath       = "/tmp/errors";
-    private long    maxErrorRecords = 1000;
+    private int     maxErrorRecords = 1000;
     private String  checkpointPath  = "/tmp/checkpoint";
     private boolean resume          = false;
 
@@ -156,7 +163,7 @@ public class ExchangeController {
     }
 
     @GetMapping("/saveErrors")
-    public CommonResponse saveErrors(@RequestParam String path, @RequestParam long maxRecords) {
+    public CommonResponse saveErrors(@RequestParam String path, @RequestParam int maxRecords) {
         log.info("enter saveErrors");
         CommonResponse response = new CommonResponse();
         if (path != null && path.isEmpty()) {
@@ -275,10 +282,10 @@ public class ExchangeController {
 
     @PostMapping("/columns")
     public DataSourceColumnsResponse getColumns(@RequestBody DataSourceConnection connection) {
-        log.info("enter getColumns, connection={}",connection);
+        log.info("enter getColumns, connection={}", connection);
         DataSourceColumnsResponse response = new DataSourceColumnsResponse();
         try {
-            List<String> columns = dataSourceService.getColumns(connection);
+            List<List<String>> columns = dataSourceService.getColumns(connection);
             response.setCode(0);
             response.setColumns(columns);
             return response;
@@ -343,18 +350,51 @@ public class ExchangeController {
         }
     }
 
-    @PostMapping("generate-config")
-    public GenerateConfigResponse generateConfig(@RequestBody ConfigRequest configRequest) {
-        GenerateConfigResponse response = new GenerateConfigResponse();
+    @PostMapping("save-sourceConfig")
+    public CommonResponse saveSourceConfig(@RequestBody ConfigRequest sourceConfigRequest) {
+        log.info("enter save SourceConfig, sourceConfigRequest={}", sourceConfigRequest);
+        CommonResponse response = new CommonResponse();
+        try {
+            sourceConfigs.addAll(sourceConfigRequest.getSourceConfigs());
+            response.setCode(0);
+        } catch (Exception e) {
+            log.error("add source configs error,", e);
+            response.setMsg("add source configs error:" + e.getMessage());
+        }
+        return response;
+    }
+
+    @GetMapping("generate-config")
+    public GenerateConfigResponse generateConfig(@RequestParam String writeMode,
+                                                 @RequestParam int batchSize,
+                                                 @RequestParam boolean ignoreHangingEdge) {
+        GenerateConfigResponse response      = new GenerateConfigResponse();
+        ConfigRequest          configRequest = new ConfigRequest();
+        configRequest.setSourceConfigs(sourceConfigs);
+        configRequest.setErrorPath(errorPath);
+        configRequest.setMaxErrorRecords(maxErrorRecords);
+        configRequest.setCheckpointPath(checkpointPath);
+        configRequest.setResume(resume);
+
+        for (SourceConfig source : configRequest.getSourceConfigs()) {
+            for (NodeConfig nodeConfig : source.getNodeConfigs()) {
+                nodeConfig.setMode(WriteMode.withMode(writeMode));
+                nodeConfig.setBatchSize(batchSize);
+            }
+            for (EdgeConfig edgeConfig : source.getEdgeConfigs()) {
+                edgeConfig.setMode(WriteMode.withMode(writeMode));
+                edgeConfig.setBatchSize(batchSize);
+                edgeConfig.setIgnoreHangingEdge(ignoreHangingEdge);
+            }
+        }
         try {
             String configContent = configService.generateConfig(nebulaConfig, configRequest);
             response.setCode(0);
             response.setConfig(configContent);
-            return response;
         } catch (Exception e) {
             response.setMsg(e.getMessage());
-            return response;
         }
+        return response;
     }
 
 }

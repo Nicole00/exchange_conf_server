@@ -131,9 +131,9 @@
                     <template #default="scope">
                        <el-select v-model="scope.row.sourceField" placeholder="选择源字段" style="width:100%">
                           <el-option
-                             v-for="col in item.columns"
+                             v-for="(col,index) in item.columns"
                              :key="col"
-                             :label="col"
+                             :label="`${col} (${item.firstRowValues[index]})`"
                              :value="col">
                           </el-option>
                        </el-select>
@@ -180,9 +180,9 @@
                    <template #default="scope">
                      <el-select v-model="scope.row.sourceField" placeholder="选择源字段" style="width:100%">
                        <el-option
-                         v-for="col in item.columns"
+                         v-for="(col,index) in item.columns"
                          :key="col"
-                         :label="col"
+                         :label="`${col} (${item.firstRowValues[index]})`"
                          :value="col">
                        </el-option>
                      </el-select>
@@ -234,9 +234,9 @@
                       placeholder="字段名"
                       style="width:100%">
                       <el-option
-                        v-for="col in item.columns"
+                        v-for="(col, index) in item.columns"
                         :key="col"
-                        :label="col"
+                        :label="`${col} (${item.firstRowValues[index]})`"
                         :value="col"
                       ></el-option>
                     </el-select>
@@ -295,7 +295,7 @@
 </template>
 
 <script>
-import { getColumns, generateConfig } from '@/api/source'
+import { getColumns, saveConfig } from '@/api/source'
 import { getNodeTypes, getEdgeTypes, getNodeSchema, getEdgeSchema } from '@/api/graph'
 
 export default {
@@ -351,6 +351,7 @@ export default {
         delimiter: ',',
         customDelimiter: '',
         columns: [],
+        firstRowValues: [],
         attrMapping: [],
         sourceMapping: [],
         targetMapping: [],
@@ -431,7 +432,10 @@ export default {
         const response = await getColumns(requestData)
 
         if (response.code === 0) {
-          item.columns = response.columns || []
+          item.columns = response.columns[0] || []
+          if(response.columns.length >= 2) {
+            item.firstRowValues = response.columns[1]
+          }
           // 自动化列映射数据
           this.autoMapAttributes(item)
 
@@ -602,7 +606,7 @@ export default {
             console.log('提交的配置请求：', JSON.stringify(configRequest, null, 2))
 
             // 调用后端接口
-            const response = await generateConfig(configRequest)
+            const response = await saveConfig(configRequest)
             if(response.code === 0) {
                 this.$message.success('配置生成成功')
             }else{

@@ -9,10 +9,22 @@ export function getColumns(data) {
     })
 }
 
-export function generateConfig(data) {
+export function saveConfig(data) {
     return request({
-        url: '/api/datasource/generate-config',
+        url: '/api/datasource/save-sourceConfig',
         method: 'post',
         data
+    })
+}
+
+export function generateConfig(data){
+    return request({
+        url: '/api/datasource/generate-config',
+        method: 'get',
+        params: {
+            batchSize: data.batchSize,
+            writeMode: data.writeMode,
+            ignoreHangingEdge: data.ignoreHangingEdge
+        }
     })
 }

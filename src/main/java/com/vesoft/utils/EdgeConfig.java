@@ -148,4 +148,22 @@ public class EdgeConfig {
     public void setIgnoreHangingEdge(boolean ignoreHangingEdge) {
         this.ignoreHangingEdge = ignoreHangingEdge;
     }
+
+    @Override
+    public String toString() {
+        return "EdgeConfig{" +
+                "edgeType='" + edgeType + '\'' +
+                ", srcNodeType='" + srcNodeType + '\'' +
+                ", dstNodeType='" + dstNodeType + '\'' +
+                ", srcNodePks=" + srcNodePks +
+                ", sourceSrcPks=" + sourceSrcPks +
+                ", dstNodePks=" + dstNodePks +
+                ", sourceDstPks=" + sourceDstPks +
+                ", edgeProps=" + edgeProps +
+                ", sourceProps=" + sourceProps +
+                ", batchSize=" + batchSize +
+                ", mode=" + mode +
+                ", ignoreHangingEdge=" + ignoreHangingEdge +
+                '}';
+    }
 }

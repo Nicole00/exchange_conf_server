@@ -139,6 +139,21 @@ export const constantRoutes = [
   },
 
   {
+    path: '/configs',
+    component: Layout,
+    name: '生成配置',
+     children: [
+            {
+                path: '',
+                component: () => import('@/views/config/index'),
+                name: 'config',
+                meta: { title: '生成配置', icon: 'el-icon-s-help'}
+            }
+        ]
+  },
+
+
+  {
     path: '/doc',
     component: Layout,
     children: [

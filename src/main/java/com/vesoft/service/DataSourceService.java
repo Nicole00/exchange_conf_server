@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import static com.vesoft.utils.JsonNodeParser.getJsonValue;
 
 @Service
 public class DataSourceService {
@@ -65,7 +66,7 @@ public class DataSourceService {
         String path = connection.getConfigPath();
         try {
             Configuration hadoopConf = new Configuration();
-            FileSystem fs = FileSystem.get(URI.create(path), hadoopConf);
+            FileSystem    fs         = FileSystem.get(URI.create(path), hadoopConf);
             if (!fs.exists(new Path(path))) {
                 throw new RuntimeException("file " + path + " does not exist.");
             }
@@ -87,7 +88,7 @@ public class DataSourceService {
         metaClient.connect();
     }
 
-    public List<String> getColumns(DataSourceConnection connection) throws Exception {
+    public List<List<String>> getColumns(DataSourceConnection connection) throws Exception {
         switch (connection.getType()) {
             case HDFS:
             case LOCAL:
@@ -114,29 +115,35 @@ public class DataSourceService {
     }
 
 
-    private List<String> getFileColumns(DataSourceConnection connection) throws Exception {
+    private List<List<String>> getFileColumns(DataSourceConnection connection) throws Exception {
         String  path      = connection.getConnectionParam().get("path");
         String  format    = connection.getConnectionParam().getOrDefault("format", "CSV");
         String  delimiter = connection.getConnectionParam().getOrDefault("delimiter", ",");
         Boolean header    = Boolean.parseBoolean(connection.getConnectionParam().getOrDefault("header", "false"));
 
-        Configuration hadoopConf = new Configuration();
+        Configuration     hadoopConf  = new Configuration();
         FileSystem        fs          = FileSystem.get(URI.create(path), hadoopConf);
         FSDataInputStream inputStream = fs.open(new Path(path));
         BufferedReader    reader      = new BufferedReader(new InputStreamReader(inputStream));
 
-        List<String> columns    = new ArrayList<>();
-        String       headerLine = reader.readLine();
+        List<List<String>> headerAndData = new ArrayList<>();
+        List<String>       columns       = new ArrayList<>();
+        List<String>       row           = new ArrayList<>();
+        String             headerLine    = reader.readLine();
         if (format.equalsIgnoreCase("CSV")) {
             String[] headers = headerLine.split(delimiter);
             if (header) {
                 columns.addAll(Arrays.asList(headers));
+                row.addAll(Arrays.asList(reader.readLine().split(delimiter)));
             } else {
                 for (int i = 0; i < headers.length; i++) {
                     columns.add("_c" + i);
                 }
+                row.addAll(Arrays.asList(headers));
             }
-            return columns;
+            headerAndData.add(columns);
+            headerAndData.add(row);
+            return headerAndData;
         } else if (format.equalsIgnoreCase("JSON")) {
             ObjectMapper     objectMapper = new ObjectMapper();
             JsonNode         jsonNode     = objectMapper.readTree(headerLine);
@@ -144,19 +151,24 @@ public class DataSourceService {
             while (fieldNames.hasNext()) {
                 columns.add(fieldNames.next());
             }
-            return columns;
+            for (String col : columns) {
+                row.add(getJsonValue(jsonNode, col));
+            }
+            headerAndData.add(columns);
+            headerAndData.add(row);
+            return headerAndData;
         }
-        return columns;
+        return headerAndData;
     }
 
 
-    private List<String> getJdbcColumns(DataSourceConnection connection) throws Exception {
+    private List<List<String>> getJdbcColumns(DataSourceConnection connection) throws Exception {
         String url      = connection.getConnectionParam().get("url");
         String table    = connection.getConnectionParam().getOrDefault("table", null);
         String username = connection.getConnectionParam().get("username");
         String password = connection.getConnectionParam().get("password");
         String query    = connection.getConnectionParam().getOrDefault("query", null);
-        String driver = connection.getConnectionParam().get("driver");
+        String driver   = connection.getConnectionParam().get("driver");
 
         if (table == null && query == null) {
             throw new IllegalArgumentException("Either table or query should be config.");
@@ -168,7 +180,9 @@ public class DataSourceService {
         Statement  stmt = null;
         ResultSet  rs   = null;
 
-        List<String> columns = new ArrayList<>();
+        List<List<String>> headerAndData = new ArrayList<>();
+        List<String>       columns       = new ArrayList<>();
+        List<String>       row           = new ArrayList<>();
 
         try {
             Class.forName(driver);
@@ -191,15 +205,27 @@ public class DataSourceService {
             for (int i = 0; i < columnCount; i++) {
                 columns.add(metaData.getColumnName(i));
             }
+            if (rs.next()) {
+                for (String col : columns) {
+                    Object value = rs.getObject(col);
+                    if (value == null) {
+                        row.add(null);
+                    } else {
+                        row.add(value.toString());
+                    }
+                }
+            }
+            headerAndData.add(columns);
+            headerAndData.add(row);
         } finally {
             if (rs != null) rs.close();
             if (stmt != null) stmt.close();
             if (conn != null) conn.close();
         }
-        return columns;
+        return headerAndData;
     }
 
-    private List<String> getHiveColumns(DataSourceConnection connection) throws Exception {
+    private List<List<String>> getHiveColumns(DataSourceConnection connection) throws Exception {
         try {
             Class.forName("org.apache.hive.jdbc.HiveDriver");
         } catch (ClassNotFoundException e) {
@@ -243,21 +269,34 @@ public class DataSourceService {
             }
         }
 
-
-        List<String> columns = new ArrayList<>();
+        List<List<String>> headerAndData = new ArrayList<>();
+        List<String>       columns       = new ArrayList<>();
+        List<String>       row           = new ArrayList<>();
         try (Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery("SELECT * FROM (" + query + ") tmp LIMIT 0")) {
+             ResultSet rs = stmt.executeQuery("SELECT * FROM (" + query + ") tmp LIMIT 1")) {
             ResultSetMetaData metaData = rs.getMetaData();
             int               count    = metaData.getColumnCount();
             for (int i = 1; i <= count; i++) {
                 columns.add(metaData.getColumnName(i));
             }
+            if (rs.next()) {
+                for (String col : columns) {
+                    Object value = rs.getObject(col);
+                    if (value == null) {
+                        row.add(null);
+                    } else {
+                        row.add(value.toString());
+                    }
+                }
+            }
+            headerAndData.add(columns);
+            headerAndData.add(row);
         }
-        return columns;
+        return headerAndData;
     }
 
 
-    private List<String> getNebula3Columns(DataSourceConnection connection) throws Exception {
+    private List<List<String>> getNebula3Columns(DataSourceConnection connection) throws Exception {
         String     metaAddr   = connection.getConnectionParam().get("metaAddr");
         String     firstAddr  = metaAddr.split(",")[0];
         String     host       = firstAddr.split(":")[0];
@@ -288,7 +327,10 @@ public class DataSourceService {
         if (!isTag && !isEdge) {
             throw new IllegalArgumentException("label does not exist in " + spaceName);
         }
-        List<String> columns = new ArrayList<>();
+
+        List<List<String>> headerAndData = new ArrayList<>();
+        List<String>       columns       = new ArrayList<>();
+        List<String>       row           = new ArrayList<>();
         if (isTag) {
             Schema tagSchema = metaClient.getTag(spaceName, label);
             columns.add("_id");
@@ -304,27 +346,27 @@ public class DataSourceService {
                 columns.add(new String(col.name, "UTF-8"));
             }
         }
-        return columns;
+        return headerAndData;
     }
 
 
-    private List<String> getNeo4JColumns(DataSourceConnection connection) {
+    private List<List<String>> getNeo4JColumns(DataSourceConnection connection) {
         return new ArrayList<>();
     }
 
-    private List<String> getMaxComputeColumns(DataSourceConnection connection) {
+    private List<List<String>> getMaxComputeColumns(DataSourceConnection connection) {
         return new ArrayList<>();
     }
 
-    private List<String> getS3Columns(DataSourceConnection connection) {
+    private List<List<String>> getS3Columns(DataSourceConnection connection) {
         return new ArrayList<>();
     }
 
-    private List<String> getKafkaColumns(DataSourceConnection connection) {
+    private List<List<String>> getKafkaColumns(DataSourceConnection connection) {
         return new ArrayList<>();
     }
 
-    private List<String> getOssColumns(DataSourceConnection connection) {
+    private List<List<String>> getOssColumns(DataSourceConnection connection) {
         return new ArrayList<>();
     }
 }

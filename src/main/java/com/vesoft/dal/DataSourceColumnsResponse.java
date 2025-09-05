@@ -12,7 +12,7 @@ import java.util.List;
 public class DataSourceColumnsResponse implements Serializable {
     private int          code    = -1;
     private String       msg     =null;
-    private List<String> columns = new ArrayList<>();
+    private List<List<String>> columns = new ArrayList<>();
 
     public int getCode() {
         return code;
@@ -30,11 +30,11 @@ public class DataSourceColumnsResponse implements Serializable {
         this.msg = msg;
     }
 
-    public List<String> getColumns() {
+    public List<List<String>> getColumns() {
         return columns;
     }
 
-    public void setColumns(List<String> columns) {
+    public void setColumns(List<List<String>> columns) {
         this.columns = columns;
     }
 }

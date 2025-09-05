@@ -23,7 +23,7 @@ public enum WriteMode {
         return mode;
     }
 
-    public WriteMode withMode(String mode) {
+    public static WriteMode withMode(String mode) {
         for (WriteMode writeMode : WriteMode.values()) {
             if (mode.equals(writeMode.mode)) {
                 return writeMode;

@@ -16,12 +16,13 @@
         </el-select>
       </el-form-item>
 
-      <el-form-item label="graphName">
+      <el-form-item label="graphName" required>
          <el-select v-model="form.graphName" placeholder="please select your graph"
          filterable
          allow-create
          :loading="loadingGraphs"
-         @visible-change="onGraphVisibleChange">
+         @visible-change="onGraphVisibleChange"
+         class="required-field">
          <el-option
                  v-for="item in graphs"
                  :key="item.value"
@@ -117,7 +118,7 @@
 
 
       <el-form-item>
-        <el-button type="primary" @click="onSubmit">确定</el-button>
+        <el-button type="primary" @click="onSubmit" :disabled="!form.graphName">确定</el-button>
         <el-button @click="onCancel">取消</el-button>
       </el-form-item>
     </el-form>
@@ -217,7 +218,7 @@ export default {
 
     deleteGql(index) {
         if(this.form.preHooks.length > 1) {
-            this.form.preHooks.slice(index, 1);
+            this.form.preHooks.splice(index, 1);
         }
     },
 
@@ -225,6 +226,10 @@ export default {
         this.$store.commit('setGraphName', this.form.graphName)
     },
     onSubmit() {
+        if(!this.form.graphName) {
+            this.$message.warning('请配置graphName')
+            return
+        }
         saveNebulaConfig(this.form)
             .then(res => {
                 this.$message('save success')
@@ -248,6 +253,23 @@ export default {
 <style scoped>
 .line{
   text-align: center;
+}
+
+/* 添加必填字段的红色星号样式 */
+:deep(.el-form-item.is-required .el-form-item__label::before) {
+  content: '*';
+  color: #F56C6C;
+  margin-right: 4px;
+}
+
+/* 为必填字段添加特殊样式 */
+.required-field :deep(.el-input__inner) {
+  border-color: #F56C6C;
+}
+
+/* 当graphName为空时的高亮提示 */
+:deep(.el-form-item.is-required .el-input__inner:placeholder-shown) {
+  border-color: #F56C6C;
 }
 </style>
 
