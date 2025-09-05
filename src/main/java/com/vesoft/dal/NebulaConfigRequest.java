@@ -165,6 +165,9 @@ public class NebulaConfigRequest implements Serializable {
 
 
     public void format() {
+        if(schema == null || schema.isEmpty() || schema.equalsIgnoreCase("null")){
+            schema = null;
+        }
         if (timeZone == null
                 || timeZone.isEmpty()
                 || timeZone.equalsIgnoreCase("null")) {
@@ -198,6 +201,11 @@ public class NebulaConfigRequest implements Serializable {
                 || localTimeFormat.isEmpty()
                 || localTimeFormat.equalsIgnoreCase("null")) {
             localTimeFormat = null;
+        }
+        if (zonedTimeFormat == null
+                || zonedTimeFormat.isEmpty()
+                || zonedTimeFormat.equalsIgnoreCase("null")) {
+            zonedTimeFormat = null;
         }
     }
 

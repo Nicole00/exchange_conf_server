@@ -295,7 +295,7 @@
 </template>
 
 <script>
-import { getColumns } from '@/api/source'
+import { getColumns, generateConfig } from '@/api/source'
 import { getNodeTypes, getEdgeTypes, getNodeSchema, getEdgeSchema } from '@/api/graph'
 
 export default {
@@ -342,6 +342,7 @@ export default {
     addPath() {
       this.paths.push({
         sourceType: 'HDFS',
+        type: '',
         path: '',
         selectedType: '',
         expanded: false,
@@ -431,10 +432,9 @@ export default {
 
         if (response.code === 0) {
           item.columns = response.columns || []
-          // 初始化列映射数据
-          item.attrMapping = item.columns.map(col => {
-            return { sourceField: col, nebulaField: '' }
-          })
+          // 自动化列映射数据
+          this.autoMapAttributes(item)
+
           console.log('初始化后的attrMapping:', item.attrMapping)
           this.$message.success('列信息解析成功')
           this.$forceUpdate()
@@ -447,8 +447,28 @@ export default {
       } finally {
         item.loadingColumns = false
       }
-
     },
+
+    autoMapAttributes(item) {
+        const sourceColumns = item.columns || []
+        let targetAttributes = []
+        if (item.type === 'node') {
+            targetAttributes = item.nodeAttributes || []
+        } else if(item.type === 'edge') {
+            targetAttributes = item.edgeAttributes || []
+        }
+
+        // 创建自动映射
+        const len = targetAttributes.length
+        item.attrMapping = []
+        for(let i=0; i<len; i++) {
+            item.attrMapping.push({
+                sourceField: sourceColumns[i] || '',
+                nebulaField: targetAttributes[i]?.name || ''
+            })
+        }
+    },
+
 
     async parseSchema(item) {
       // 获取nodetype 或者edge 的schema信息，封装nodeAttributes，edgeAttributes，sourceNodeType，targetNodeType，sourceNodePks，targetNodePks
@@ -497,6 +517,9 @@ export default {
             item.targetNodePks.push(prop.name)
         })
         this.initEdgeMappings(item);
+      }
+      if (item.columns && item.columns.length > 0){
+        this.autoMapAttributes(item)
       }
     },
 
@@ -564,10 +587,114 @@ export default {
       });
     },
 
-    submitConfig() {
-      console.log('提交的配置：', this.paths)
-      this.$message.success('已提交，控制台看数据')
+    async submitConfig() {
+        try{
+            const invalidPaths = this.paths.filter(item => {
+                !item.path || !item.selectedType || !item.type
+            })
+            if(invalidPaths.length > 0){
+                this.$message.error('请完善所有必填字段')
+                return
+            }
+
+            // 转换前端数据到后端接口请求数据
+            const configRequest = this.transformToConfigRequest()
+            console.log('提交的配置请求：', JSON.stringify(configRequest, null, 2))
+
+            // 调用后端接口
+            const response = await generateConfig(configRequest)
+            if(response.code === 0) {
+                this.$message.success('配置生成成功')
+            }else{
+                this.$message.error(response.msg || '配置生成失败')
+            }
+        } catch(error){
+            console.error('提交配置错误：', error)
+            this.$message.error('提交配置失败:' + (error.message || '未知错误'))
+        }
     },
+
+    transformToConfigRequest() {
+        const configRequest = {
+            sourceConfigs: []
+        }
+        this.paths.forEach(item => {
+            const sourceConfig = {
+                sourceType: item.sourceType || 'HDFS',
+                params: {
+                    path: item.path,
+                    format: item.format,
+                    header: item.hasHeader,
+                    delimiter: item.delimiter === 'custom' ? item.customDelimiter: item.delimiter
+                },
+                edgeConfigs: [],
+                nodeConfigs: []
+            }
+            if (item.type === 'node') {
+            //处理点配置
+                const nodeConfig = {
+                    nodeType: item.selectedType,
+                    nodeProps: [],
+                    sourceProps: []
+                }
+                // 添加属性映射
+                if (item.attrMapping && item.attrMapping.length > 0) {
+                    item.attrMapping.forEach(mapping => {
+                        if(mapping.sourceField && mapping.nebulaField) {
+                            nodeConfig.nodeProps.push(mapping.nebulaField)
+                            nodeConfig.sourceProps.push(mapping.sourceField)
+                        }
+                    })
+                }
+                sourceConfig.nodeConfigs.push(nodeConfig)
+            } else if (item.type === 'edge') {
+            // 处理边配置
+                const edgeConfig = {
+                    edgeType: item.selectedType,
+                    srcNodeType: item.sourceNodeType,
+                    dstNodeType: item.targetNodeType,
+                    srcNodePks: [],
+                    sourceSrcPks: [],
+                    dstNodePks: [],
+                    sourceDstPks: []
+                }
+                // 添加源点主键映射
+                if(item.sourceMapping && item.sourceMapping.length > 0) {
+                    item.sourceMapping.forEach(mapping => {
+                        if(mapping.sourceField && mapping.nebulaField) {
+                            edgeConfig.sourceSrcPks.push(mapping.sourceField)
+                            edgeConfig.srcNodePks.push(mapping.nebulaField)
+                        }
+                    })
+                }
+                // 添加目标点主键映射
+                if(item.targetMapping && item.targetMapping.length > 0) {
+                    item.targetMapping.forEach(mapping => {
+                        if(mapping.sourceField && mapping.nebulaField) {
+                            edgeConfig.sourceDstPks.push(mapping.sourceField)
+                            edgeConfig.dstNodePks.push(mapping.nebulaField)
+                        }
+                    })
+                }
+                // 添加属性映射
+                if(item.attrMapping && item.attrMapping.length > 0) {
+                    edgeConfig.nodeProps = []
+                    edgeConfig.sourceProps = []
+                    item.attrMapping.forEach(mapping => {
+                        if(mapping.sourceField && mapping.nebulaField) {
+                            edgeConfig.nodeProps.push(mapping.nebulaField)
+                            edgeConfig.sourceProps.push(mapping.sourceField)
+                        }
+                    })
+                }
+                sourceConfig.edgeConfigs.push(edgeConfig)
+            }
+            configRequest.sourceConfigs.push(sourceConfig)
+        })
+        return configRequest
+    },
+
+
     resetConfig() {
       this.paths = []
       this.addPath()

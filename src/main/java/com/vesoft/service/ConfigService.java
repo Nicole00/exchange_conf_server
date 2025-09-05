@@ -150,7 +150,7 @@ public class ConfigService {
                     sourceMap.put("path", sourceConfig.getParams().get("path"));
                     addIfNotNull(sourceMap, "format", sourceConfig.getParams().get("format"));
                     addIfNotNull(sourceMap, "header", sourceConfig.getParams().get("header"));
-                    addIfNotNull(sourceMap, "separator", sourceConfig.getParams().get("separator"));
+                    addIfNotNull(sourceMap, "separator", sourceConfig.getParams().get("delimiter"));
                     break;
                 case HIVE:
                     sourceMap.put("uris", sourceConfig.getParams().get("uris"));
