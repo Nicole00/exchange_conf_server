@@ -65,13 +65,14 @@ export default {
       generateConfig({
         batchSize: this.form.batchSize,
         writeMode: this.form.writeMode,
-        ignoreHangingEdge: this.form.ignoreHangingEdge})
+        ignoreHangingEdge: this.form.ignoreHangingEdge
+        })
         .then(response => {
             if(response.code === 0){
-                this.$message('generate success!')
+                this.$message.success('配置生成成功!')
                 this.form.configString = response.config
             } else {
-                this.$message('generate configs failed:', response.msg || '未知错误')
+                this.$message.error(response.msg || '生成配置失败')
             }
         }).catch(error => {
             this.$message({
