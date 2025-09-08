@@ -27,6 +27,14 @@ public class NebulaConfigRequest implements Serializable {
     private String       localTimeFormat;
     private String       zonedTimeFormat;
 
+    public NebulaConfigRequest(){}
+
+    public NebulaConfigRequest(String graphAddr, String user, String passwd){
+        this.graphAddr = graphAddr;
+        this.user = user;
+        this.passwd = passwd;
+    }
+
     public String getGraphAddr() {
         return graphAddr;
     }

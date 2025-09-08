@@ -21,6 +21,10 @@
           <el-switch v-model="form.ignoreHangingEdge"></el-switch>
       </el-form-item>
 
+      <el-form-item>
+        <el-button type="primary" @click="onSubmit">生成配置</el-button>
+      </el-form-item>
+
       <!-- 配置内容显示框 -->
       <el-form-item v-if="form.configString" label="生成的配置">
         <el-input
@@ -49,7 +53,7 @@ export default {
     return {
       form: {
         batchSize: 2000,
-        writeMode: '',
+        writeMode: 'INSERT REPLACE',
         ignoreHangingEdge: 'false',
         configString: ''
       },

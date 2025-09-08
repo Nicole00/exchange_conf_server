@@ -11,24 +11,43 @@ import com.vesoft.dal.NodeType;
 import com.vesoft.nebula.driver.graph.data.ResultSet;
 import com.vesoft.nebula.driver.graph.net.NebulaClient;
 import com.vesoft.schema.Property;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Service
 public class NebulaService {
-    NebulaClient client;
+
+    private static final Logger log = LoggerFactory.getLogger(NebulaService.class);
+
+    Map<Long, NebulaClient> clients = new HashMap<>();
 
     public long connect(String server, String user, String passwd) throws Exception {
-        client = NebulaClient.builder(server, user, passwd).build();
+        NebulaClient client = NebulaClient.builder(server, user, passwd).build();
+        clients.put(client.getSessionId(), client);
+        log.info("connect success. clients={}", clients);
         return client.getSessionId();
     }
 
-    public List<String> getSchema() throws Exception {
+    public void logout(Long sessionId) {
+        if (clients.containsKey(sessionId)) {
+            NebulaClient client = clients.get(sessionId);
+            if (client != null) {
+                client.close();
+            }
+            clients.remove(sessionId);
+        }
+    }
+
+    public List<String> getSchema(Long sessionId) throws Exception {
         List<String> schemas = new ArrayList<>();
-        ResultSet    res     = client.execute("SHOW SCHEMAS");
+        ResultSet    res     = checkAndGetClient(sessionId).execute("SHOW SCHEMAS");
         if (!res.isSucceeded()) {
             throw new RuntimeException("show schemas failed:" + res.getErrorMessage());
         }
@@ -38,16 +57,16 @@ public class NebulaService {
         return schemas;
     }
 
-    public List<String> getGraph(String schema) throws Exception {
+    public List<String> getGraph(Long sessionId, String schema) throws Exception {
         List<String> graphs = new ArrayList<>();
         ResultSet    res;
         if (schema != null && !schema.isEmpty()) {
-            res = client.execute(String.format("SESSION SET SCHEMA `%s`", schema));
+            res = checkAndGetClient(sessionId).execute(String.format("SESSION SET SCHEMA `%s`", schema));
             if (!res.isSucceeded()) {
                 throw new RuntimeException("session set schema failed:" + res.getErrorMessage());
             }
         }
-        res = client.execute("SHOW GRAPHS");
+        res = checkAndGetClient(sessionId).execute("SHOW GRAPHS");
         if (!res.isSucceeded()) {
             throw new RuntimeException("show graphs failed:" + res.getErrorMessage());
         }
@@ -57,10 +76,10 @@ public class NebulaService {
         return graphs;
     }
 
-    public void connectNebula(NebulaConfigRequest request) throws Exception {
+    public void configNebula(Long sessionId, NebulaConfigRequest request) throws Exception {
         ResultSet res;
         if (request.getSchema() != null && !request.getSchema().isEmpty()) {
-            res = client.execute("SESSION SET SCHEMA `" + request.getSchema() + "`");
+            res = checkAndGetClient(sessionId).execute("SESSION SET SCHEMA `" + request.getSchema() + "`");
             if (!res.isSucceeded()) {
                 throw new RuntimeException("session set failed:" + res.getErrorMessage());
             }
@@ -70,19 +89,20 @@ public class NebulaService {
                 if (ddl == null || ddl.isEmpty()) {
                     continue;
                 }
-                res = client.execute(ddl);
+                res = checkAndGetClient(sessionId).execute(ddl);
                 if (!res.isSucceeded()) {
                     throw new RuntimeException(ddl + " failed:" + res.getErrorMessage());
                 }
             }
         }
-        res = client.execute("DESC GRAPH `" + request.getGraphName() + "`");
+        res = checkAndGetClient(sessionId).execute("DESC GRAPH `" + request.getGraphName() + "`");
         if (!res.isSucceeded()) {
             throw new RuntimeException("desc graph " + request.getGraphName() + " failed:" + res.getErrorMessage());
         }
     }
 
-    public List<String> getNodeTypes(String graph) throws Exception {
+    public List<String> getNodeTypes(Long sessionId, String graph) throws Exception {
+        NebulaClient client    = checkAndGetClient(sessionId);
         String       graphType = getGraphType(client, graph);
         ResultSet    res       = client.execute(String.format("call describe_graph_type('%s') filter entity_type='Node' return type_name", graphType));
         List<String> nodeTypes = new ArrayList<>();
@@ -92,7 +112,8 @@ public class NebulaService {
         return nodeTypes;
     }
 
-    public List<String> getEdgeTypes(String graph) throws Exception {
+    public List<String> getEdgeTypes(Long sessionId, String graph) throws Exception {
+        NebulaClient client    = checkAndGetClient(sessionId);
         String       graphType = getGraphType(client, graph);
         ResultSet    res       = client.execute(String.format("call describe_graph_type('%s') filter entity_type='Edge' return type_name", graphType));
         List<String> edgeTypes = new ArrayList<>();
@@ -103,9 +124,10 @@ public class NebulaService {
     }
 
 
-    public NodeType getNodeTypeSchema(String graph, String nodeType) throws Exception {
-        String    graphType = getGraphType(client, graph);
-        ResultSet res       = client.execute(String.format("DESC NODE TYPE `%s` OF `%s`", nodeType, graphType));
+    public NodeType getNodeTypeSchema(Long sessionId, String graph, String nodeType) throws Exception {
+        NebulaClient client    = checkAndGetClient(sessionId);
+        String       graphType = getGraphType(client, graph);
+        ResultSet    res       = client.execute(String.format("DESC NODE TYPE `%s` OF `%s`", nodeType, graphType));
         if (!res.isSucceeded()) {
             throw new RuntimeException("desc node type for " + nodeType + " failed:" + res.getErrorMessage());
         }
@@ -133,9 +155,10 @@ public class NebulaService {
         return nodeSchema;
     }
 
-    public EdgeType getEdgeTypeSchema(String graph, String edgeType) throws Exception {
-        String    graphType = getGraphType(client, graph);
-        ResultSet res       = client.execute(String.format("DESC EDGE TYPE `%s` OF `%s`", edgeType, graphType));
+    public EdgeType getEdgeTypeSchema(Long sessionId, String graph, String edgeType) throws Exception {
+        NebulaClient client    = checkAndGetClient(sessionId);
+        String       graphType = getGraphType(client, graph);
+        ResultSet    res       = client.execute(String.format("DESC EDGE TYPE `%s` OF `%s`", edgeType, graphType));
         if (!res.isSucceeded()) {
             throw new RuntimeException("desc edge type for " + edgeType + " failed:" + res.getErrorMessage());
         }
@@ -174,8 +197,8 @@ public class NebulaService {
         } else {
             throw new RuntimeException("Cannot parse the edge type pattern:" + typePattern);
         }
-        edgeSchema.setSrcNode(getNodeTypeSchema(graph, srcNodeType));
-        edgeSchema.setDstNode(getNodeTypeSchema(graph, dstNodeType));
+        edgeSchema.setSrcNode(getNodeTypeSchema(sessionId, graph, srcNodeType));
+        edgeSchema.setDstNode(getNodeTypeSchema(sessionId, graph, dstNodeType));
         return edgeSchema;
     }
 
@@ -187,5 +210,13 @@ public class NebulaService {
         }
         String graphType = res.next().get("graph_type_name").asString();
         return graphType;
+    }
+
+    private NebulaClient checkAndGetClient(Long sessionId) {
+        if (!clients.containsKey(sessionId)) {
+            log.error("clients does not contain sessionId:{}", sessionId);
+            throw new RuntimeException("session not found");
+        }
+        return clients.get(sessionId);
     }
 }

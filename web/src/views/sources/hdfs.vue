@@ -67,7 +67,7 @@
             :class="{ rotated: item.expanded }"
             style="transition: transform .3s"
           ></i>
-          配置详情
+          配置映射
         </el-button>
 
         <!-- 折叠面板 -->
@@ -280,7 +280,7 @@
 
       <!-- 新增文件配置 -->
       <el-button type="primary" icon="el-icon-plus" @click="addPath">
-        添加文件
+        添加新源文件
       </el-button>
 
       <!-- 提交/重置 -->
@@ -608,9 +608,9 @@ export default {
             // 调用后端接口
             const response = await saveConfig(configRequest)
             if(response.code === 0) {
-                this.$message.success('配置生成成功')
+                this.$message.success('配置提交成功')
             }else{
-                this.$message.error(response.msg || '配置生成失败')
+                this.$message.error(response.msg || '配置提交失败')
             }
         } catch(error){
             console.error('提交配置错误：', error)

@@ -19,11 +19,11 @@ import com.vesoft.dal.GetTypesResponse;
 import com.vesoft.dal.NebulaConfigRequest;
 import com.vesoft.dal.NodeSchemaResponse;
 import com.vesoft.dal.NodeType;
-import com.vesoft.nebula.proto.common.Common;
 import com.vesoft.schema.Property;
 import com.vesoft.service.ConfigService;
 import com.vesoft.service.DataSourceService;
 import com.vesoft.service.NebulaService;
+import com.vesoft.utils.BaseConfig;
 import com.vesoft.utils.ConfigRequest;
 import com.vesoft.utils.DataSourceConnection;
 import com.vesoft.utils.DataSourceType;
@@ -38,12 +38,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/datasource")
@@ -61,20 +64,12 @@ public class ExchangeController {
     private ConfigService configService;
 
 
-    private NebulaConfigRequest nebulaConfig;
+    private Map<Long, NebulaConfigRequest> nebulaConfig = new HashMap<>();
 
-    private List<SourceConfig> sourceConfigs = new ArrayList<>();
 
-    private String graphAddr;
-    private String username;
-    private String password;
+    private Map<Long, List<SourceConfig>> sourceConfigs = new HashMap<>();
 
-    private String graphName;
-
-    private String  errorPath       = "/tmp/errors";
-    private int     maxErrorRecords = 1000;
-    private String  checkpointPath  = "/tmp/checkpoint";
-    private boolean resume          = false;
+    private Map<Long, BaseConfig> baseConfig = new HashMap<>();
 
     @GetMapping("/connect")
     public ConnectResponse connect(@RequestParam String server,
@@ -82,13 +77,13 @@ public class ExchangeController {
                                    @RequestParam String password) {
         log.info(String.format("enter connect: server{%s},username{%s},password{%s}", server, username, password));
         ConnectResponse response = new ConnectResponse();
-        this.graphAddr = server;
-        this.username = username;
-        this.password = password;
         try {
             long sessionId = nebulaService.connect(server, username, password);
+            nebulaConfig.put(sessionId, new NebulaConfigRequest(server, username, password));
+            sourceConfigs.put(sessionId, new ArrayList<>());
             response.setCode(0);
-            response.setSessionId(sessionId);
+            response.setSessionId(String.valueOf(sessionId));
+            log.info("connect response: sessionId={}", sessionId);
             return response;
         } catch (Exception e) {
             log.error("connect nebula error:", e);
@@ -97,12 +92,31 @@ public class ExchangeController {
         }
     }
 
+    @GetMapping("/logout")
+    public CommonResponse logout(@RequestHeader(value = "X-Token", required = true) String sessionId) {
+        log.info("enter logout");
+        CommonResponse response = new CommonResponse();
+        try {
+            Long sId = Long.valueOf(sessionId);
+            nebulaConfig.remove(sId);
+            sourceConfigs.remove(sId);
+            nebulaService.logout(sId);
+            response.setCode(0);
+            return response;
+        } catch (Exception e) {
+            log.error("logout error", e);
+            response.setMsg(e.getMessage());
+            return response;
+        }
+    }
+
     @GetMapping("/getSchema")
-    public GetSchemaResponse getSchema() {
+    public GetSchemaResponse getSchema(@RequestHeader(value = "X-Token", required = true) String sessionId) {
         log.info("enter getSchema");
+        Long              sId      = Long.valueOf(sessionId);
         GetSchemaResponse response = new GetSchemaResponse();
         try {
-            response.setSchema(nebulaService.getSchema());
+            response.setSchema(nebulaService.getSchema(sId));
             response.setCode(0);
             return response;
         } catch (Exception e) {
@@ -112,11 +126,13 @@ public class ExchangeController {
     }
 
     @GetMapping("/getGraph")
-    public GetGraphResponse getGraph(@RequestParam String schema) {
-        log.info("enter getGraph");
+    public GetGraphResponse getGraph(@RequestHeader(value = "X-Token", required = true) String sessionId,
+                                     @RequestParam String schema) {
+        log.info("enter getGraph: sessionId={},schema={}", sessionId, schema);
         GetGraphResponse response = new GetGraphResponse();
         try {
-            response.setGraph(nebulaService.getGraph(schema));
+            Long sId = Long.valueOf(sessionId);
+            response.setGraph(nebulaService.getGraph(sId, schema));
             response.setCode(0);
             return response;
         } catch (Exception e) {
@@ -126,13 +142,26 @@ public class ExchangeController {
     }
 
     @PostMapping("/setNebulaConfig")
-    public ConfigNebulaGraphResponse setNebulaConfig(@RequestBody NebulaConfigRequest request) {
+    public ConfigNebulaGraphResponse setNebulaConfig(
+            @RequestHeader(value = "X-Token", required = true) String sessionId,
+            @RequestBody NebulaConfigRequest request) {
         log.info("enter setNebulaConfig:" + request);
         ConfigNebulaGraphResponse response = new ConfigNebulaGraphResponse();
-        request.setGraphAddr(graphAddr);
-        request.setUser(username);
-        request.setPasswd(password);
-        this.graphName = request.getGraphName();
+        Long                      sId      = Long.valueOf(sessionId);
+        if (!nebulaConfig.containsKey(sId)) {
+            log.info("session does not exist");
+            response.setCode(401);
+            response.setMsg("Session does not exist");
+            return response;
+        }
+        request.setGraphAddr(nebulaConfig.get(sId).getGraphAddr());
+        request.setUser(nebulaConfig.get(sId).getUser());
+        request.setPasswd(nebulaConfig.get(sId).getPasswd());
+        if (!baseConfig.containsKey(sId)) {
+            baseConfig.put(sId, new BaseConfig());
+        }
+        baseConfig.get(sId).setGraphName(request.getGraphName());
+
         if (request.getGraphAddr() == null) {
             log.error("graphAddr must be config");
             response.setMsg("graphAddr must be config");
@@ -148,11 +177,11 @@ public class ExchangeController {
             response.setMsg("password must be config");
         }
 
-        this.nebulaConfig = request;
-        nebulaConfig.format();
+        request.format();
+        this.nebulaConfig.put(sId, request);
 
         try {
-            nebulaService.connectNebula(request);
+            nebulaService.configNebula(sId, request);
             response.setCode(0);
             return response;
         } catch (Exception e) {
@@ -163,52 +192,74 @@ public class ExchangeController {
     }
 
     @GetMapping("/saveErrors")
-    public CommonResponse saveErrors(@RequestParam String path, @RequestParam int maxRecords) {
+    public CommonResponse saveErrors(@RequestHeader(value = "X-Token", required = true) String sessionId,
+                                     @RequestParam String path, @RequestParam int maxRecords) {
         log.info("enter saveErrors");
         CommonResponse response = new CommonResponse();
-        if (path != null && path.isEmpty()) {
-            this.errorPath = path;
+        Long           sId      = Long.valueOf(sessionId);
+        if (!baseConfig.containsKey(sId)) {
+            baseConfig.put(sId, new BaseConfig());
         }
-        this.maxErrorRecords = maxRecords;
+        if (path != null && path.isEmpty()) {
+            baseConfig.get(sId).setErrorPath(path);
+        }
+        baseConfig.get(sId).setMaxErrorRecords(maxRecords);
         response.setCode(0);
         return response;
     }
 
     @GetMapping("/saveCheckpoint")
-    public CommonResponse saveCheckpoint(@RequestParam String path, @RequestParam boolean resume) {
+    public CommonResponse saveCheckpoint(@RequestHeader(value = "X-Token", required = true) String sessionId,
+                                         @RequestParam String path,
+                                         @RequestParam boolean resume) {
         log.info("enter saveCheckpoint");
         CommonResponse response = new CommonResponse();
-        if (path != null && path.isEmpty()) {
-            this.checkpointPath = path;
+        Long           sId      = Long.valueOf(sessionId);
+        if (!baseConfig.containsKey(sId)) {
+            baseConfig.put(sId, new BaseConfig());
         }
-        this.resume = resume;
+
+        if (path != null && path.isEmpty()) {
+            baseConfig.get(sId).setCheckpointPath(path);
+        }
+        baseConfig.get(sId).setResume(resume);
         response.setCode(0);
         return response;
     }
 
     @GetMapping("/getNodeTypes")
-    public GetTypesResponse getNodeTypes(@RequestParam String graphName) {
+    public GetTypesResponse getNodeTypes(@RequestHeader(value = "X-Token", required = true) String sessionId,
+                                         @RequestParam String graphName) {
         GetTypesResponse response = new GetTypesResponse();
         try {
-            List<String> nodeTypes = nebulaService.getNodeTypes(graphName);
+            Long         sId       = Long.valueOf(sessionId);
+            List<String> nodeTypes = nebulaService.getNodeTypes(sId, graphName);
             response.setCode(0);
             response.setTypes(nodeTypes);
             return response;
         } catch (Exception e) {
+            if (e.getMessage().toLowerCase().contains("session not found")) {
+                response.setCode(401);
+            }
             response.setMsg(e.getMessage());
             return response;
         }
     }
 
     @GetMapping("/getEdgeTypes")
-    public GetTypesResponse getEdgeTypes(@RequestParam String graphName) {
+    public GetTypesResponse getEdgeTypes(@RequestHeader(value = "X-Token", required = true) String sessionId,
+                                         @RequestParam String graphName) {
         GetTypesResponse response = new GetTypesResponse();
         try {
-            List<String> edgeTypes = nebulaService.getEdgeTypes(graphName);
+            Long         sId       = Long.valueOf(sessionId);
+            List<String> edgeTypes = nebulaService.getEdgeTypes(sId, graphName);
             response.setCode(0);
             response.setTypes(edgeTypes);
             return response;
         } catch (Exception e) {
+            if (e.getMessage().toLowerCase().contains("session not found")) {
+                response.setCode(401);
+            }
             response.setMsg(e.getMessage());
             return response;
         }
@@ -297,17 +348,22 @@ public class ExchangeController {
     }
 
     @GetMapping("/getNodeSchema")
-    public NodeSchemaResponse getNodeSchema(@RequestParam String nodeType) {
-        log.info("enter getNodeSchema, graphName={}, nodeType={}", graphName, nodeType);
+    public NodeSchemaResponse getNodeSchema(@RequestHeader(value = "X-Token", required = true) String sessionId,
+                                            @RequestParam String nodeType) {
+        Long sId = Long.valueOf(sessionId);
+        log.info("enter getNodeSchema, graphName={}, nodeType={}", baseConfig.get(sId).getGraphName(), nodeType);
         NodeSchemaResponse response = new NodeSchemaResponse();
         try {
-            NodeType nodeTypeSchema = nebulaService.getNodeTypeSchema(graphName, nodeType);
+            NodeType nodeTypeSchema = nebulaService.getNodeTypeSchema(sId, baseConfig.get(sId).getGraphName(), nodeType);
             response.setTypeName(nodeType);
             response.setProperties(nodeTypeSchema.getProps());
             response.setCode(0);
             return response;
         } catch (Exception e) {
             log.error("getNodeSchema error", e);
+            if (e.getMessage().toLowerCase().contains("session not found")) {
+                response.setCode(401);
+            }
             response.setMsg(e.getMessage());
             return response;
         }
@@ -315,11 +371,13 @@ public class ExchangeController {
 
 
     @GetMapping("/getEdgeSchema")
-    public EdgeSchemaResponse getEdgeSchema(@RequestParam String edgeType) {
-        log.info("enter getEdgeSchema, graphName={}, edgeType={}", graphName, edgeType);
+    public EdgeSchemaResponse getEdgeSchema(@RequestHeader(value = "X-Token", required = true) String sessionId,
+                                            @RequestParam String edgeType) {
+        Long sId = Long.valueOf(sessionId);
+        log.info("enter getEdgeSchema, graphName={}, edgeType={}", baseConfig.get(sId).getGraphName(), edgeType);
         EdgeSchemaResponse response = new EdgeSchemaResponse();
         try {
-            EdgeType edgeTypeSchema = nebulaService.getEdgeTypeSchema(graphName, edgeType);
+            EdgeType edgeTypeSchema = nebulaService.getEdgeTypeSchema(sId, baseConfig.get(sId).getGraphName(), edgeType);
             response.setTypeName(edgeType);
             response.setProperties(edgeTypeSchema.getProps());
             response.setSrcNodeType(edgeTypeSchema.getSrcNode().getNodeType());
@@ -345,17 +403,25 @@ public class ExchangeController {
             return response;
         } catch (Exception e) {
             log.error("getNodeSchema error", e);
+            if (e.getMessage().toLowerCase().contains("session not found")) {
+                response.setCode(401);
+            }
             response.setMsg(e.getMessage());
             return response;
         }
     }
 
     @PostMapping("save-sourceConfig")
-    public CommonResponse saveSourceConfig(@RequestBody ConfigRequest sourceConfigRequest) {
+    public CommonResponse saveSourceConfig(@RequestHeader(value = "X-Token", required = true) String sessionId,
+                                           @RequestBody ConfigRequest sourceConfigRequest) {
         log.info("enter save SourceConfig, sourceConfigRequest={}", sourceConfigRequest);
         CommonResponse response = new CommonResponse();
         try {
-            sourceConfigs.addAll(sourceConfigRequest.getSourceConfigs());
+            Long sId = Long.valueOf(sessionId);
+            if (!sourceConfigs.containsKey(sId)) {
+                sourceConfigs.put(sId, new ArrayList<>());
+            }
+            this.sourceConfigs.get(sId).addAll(sourceConfigRequest.getSourceConfigs());
             response.setCode(0);
         } catch (Exception e) {
             log.error("add source configs error,", e);
@@ -365,30 +431,51 @@ public class ExchangeController {
     }
 
     @GetMapping("generate-config")
-    public GenerateConfigResponse generateConfig(@RequestParam String writeMode,
+    public GenerateConfigResponse generateConfig(@RequestHeader(value = "X-Token", required = true) String sessionId,
+                                                 @RequestParam String writeMode,
                                                  @RequestParam int batchSize,
                                                  @RequestParam boolean ignoreHangingEdge) {
-        GenerateConfigResponse response      = new GenerateConfigResponse();
-        ConfigRequest          configRequest = new ConfigRequest();
-        configRequest.setSourceConfigs(sourceConfigs);
-        configRequest.setErrorPath(errorPath);
-        configRequest.setMaxErrorRecords(maxErrorRecords);
-        configRequest.setCheckpointPath(checkpointPath);
-        configRequest.setResume(resume);
-
-        for (SourceConfig source : configRequest.getSourceConfigs()) {
-            for (NodeConfig nodeConfig : source.getNodeConfigs()) {
-                nodeConfig.setMode(WriteMode.withMode(writeMode));
-                nodeConfig.setBatchSize(batchSize);
-            }
-            for (EdgeConfig edgeConfig : source.getEdgeConfigs()) {
-                edgeConfig.setMode(WriteMode.withMode(writeMode));
-                edgeConfig.setBatchSize(batchSize);
-                edgeConfig.setIgnoreHangingEdge(ignoreHangingEdge);
-            }
-        }
+        GenerateConfigResponse response = new GenerateConfigResponse();
         try {
-            String configContent = configService.generateConfig(nebulaConfig, configRequest);
+            Long       sId            = Long.valueOf(sessionId);
+            BaseConfig baseConfigInfo = baseConfig.get(sId);
+            if (baseConfigInfo == null) {
+                response.setMsg("nebula 信息未配置");
+                return response;
+            }
+
+            if (!nebulaConfig.containsKey(sId)) {
+                response.setMsg("nebula 信息未配置");
+                return response;
+            }
+            if (!sourceConfigs.containsKey(sId)) {
+                response.setMsg("数据源映射未配置");
+                return response;
+            }
+
+            ConfigRequest configRequest = new ConfigRequest();
+            configRequest.setSourceConfigs(sourceConfigs.get(sId));
+            configRequest.setErrorPath(baseConfigInfo.getErrorPath());
+            configRequest.setMaxErrorRecords(baseConfigInfo.getMaxErrorRecords());
+            configRequest.setCheckpointPath(baseConfigInfo.getCheckpointPath());
+            configRequest.setResume(baseConfigInfo.isResume());
+            WriteMode mode = WriteMode.INSERTREPLACE;
+            if (writeMode != null && !writeMode.isEmpty()) {
+                mode = WriteMode.withMode(writeMode);
+            }
+
+            for (SourceConfig source : configRequest.getSourceConfigs()) {
+                for (NodeConfig nodeConfig : source.getNodeConfigs()) {
+                    nodeConfig.setMode(mode);
+                    nodeConfig.setBatchSize(batchSize);
+                }
+                for (EdgeConfig edgeConfig : source.getEdgeConfigs()) {
+                    edgeConfig.setMode(mode);
+                    edgeConfig.setBatchSize(batchSize);
+                    edgeConfig.setIgnoreHangingEdge(ignoreHangingEdge);
+                }
+            }
+            String configContent = configService.generateConfig(nebulaConfig.get(sId), configRequest);
             response.setCode(0);
             response.setConfig(configContent);
         } catch (Exception e) {

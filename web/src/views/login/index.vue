@@ -8,12 +8,12 @@
 
       <el-form-item prop="server">
         <span class="svg-container">
-          <svg-icon icon-class="server" />
+          <svg-icon icon-class="user" />
         </span>
         <el-input
           ref="server"
           v-model="loginForm.server"
-          placeholder="127.0.0.1:9669"
+          placeholder="graph地址"
           name="server"
           type="text"
           tabindex="1"
@@ -140,13 +140,10 @@ export default {
             username: this.loginForm.username,
             password: this.loginForm.password
           }
-          connect(this.loginForm)
-            .then(res => {
-            const token = res.sessionId
-            setToken(token)
-            store.commit('user/SET_TOKEN', token)
-            this.$message.success('连接Nebula成功')
-            this.$router.push({ path: this.redirect || '/' })
+          this.$store.dispatch('user/login', this.loginForm)
+            .then(() => {
+                this.$message.success('连接Nebula成功')
+                this.$router.push({ path: this.redirect || '/' })
             })
             .catch(err => {
                 this.$message.error('连接失败：'+ (err.message || '未知错误'))

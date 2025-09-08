@@ -8,7 +8,7 @@ package com.vesoft.dal;
 public class ConnectResponse {
     private int code = -1;
     private String message;
-    private long sessionId;
+    private String sessionId;
 
     public int getCode() {
         return code;
@@ -26,11 +26,11 @@ public class ConnectResponse {
         this.message = message;
     }
 
-    public long getSessionId() {
+    public String getSessionId() {
         return sessionId;
     }
 
-    public void setSessionId(long sessionId) {
+    public void setSessionId(String sessionId) {
         this.sessionId = sessionId;
     }
 }

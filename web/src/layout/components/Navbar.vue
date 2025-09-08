@@ -37,6 +37,7 @@ import store from '@/store'
 import { mapGetters } from 'vuex'
 import Breadcrumb from '@/components/Breadcrumb'
 import Hamburger from '@/components/Hamburger'
+import { logout } from '@/api/user'
 
 export default {
   components: {
@@ -46,7 +47,8 @@ export default {
   computed: {
     ...mapGetters([
       'sidebar',
-      'avatar'
+      'avatar',
+      'token'
     ])
   },
   methods: {
@@ -55,14 +57,13 @@ export default {
     },
     async logout() {
         try{
-            removeToken();
-            store.commit('user/REMOVE_TOKEN');
-            this.token = null;
+            await this.$store.dispatch('user/logout')
             this.isLoggedIn = false;
             this.$router.push('/login');
         } catch (error) {
             console.error('退出失败', error);
-            this.$message.error('退出失败');
+            await this.$store.dispatch('user/logout')
+            this.$router.push('/login');
         }
     }
   }

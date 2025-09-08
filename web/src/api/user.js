@@ -20,3 +20,12 @@ export function getInfo(token) {
   })
 }
 
+export function logout(token) {
+  return request({
+    url: '/api/datasource/logout',
+    method: 'get',
+    params: {
+        token: token
+    }
+  })
+}

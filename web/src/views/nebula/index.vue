@@ -22,6 +22,7 @@
          allow-create
          :loading="loadingGraphs"
          @visible-change="onGraphVisibleChange"
+         @change="onGraphNameChange"
          class="required-field">
          <el-option
                  v-for="item in graphs"
@@ -34,11 +35,11 @@
 
 
       <el-form-item label="preHooks">
-        <div v-for="(item, index) of form.preHooks" :key="'gql'+index">
+        <div v-for="(gql, index) of form.ddl" :key="'gql'+index">
           <el-row>
             <el-form-item>
               <el-col :span="4">
-                <el-input v-model="item.gql" placeholder="gql">
+                <el-input v-model="form.ddl[index]" placeholder="gql">
                 </el-input>
               </el-col>
               <el-col :span="1">
@@ -137,7 +138,7 @@ export default {
       form: {
         schema: '',
         graphName: '',
-        preHooks: [{gql:''}],
+        ddl: [''],
         connectTimeout: 6000,
         requestTimeout: 6000,
         retryTimes: 1,
@@ -211,14 +212,19 @@ export default {
                 this.loadingGraphs = false
             })
     },
+    onGraphNameChange(newVal) {
+        if(newVal && !this.graphs.find(item => item.value === newVal)) {
+            this.graphs.push({label: newVal, value: newVal})
+        }
+    },
 
     addGql(){
-        this.form.preHooks.push({gql: ''});
+        this.form.ddl.push('');
     },
 
     deleteGql(index) {
-        if(this.form.preHooks.length > 1) {
-            this.form.preHooks.splice(index, 1);
+        if(this.form.ddl.length > 1) {
+            this.form.ddl.splice(index, 1);
         }
     },
 
@@ -232,7 +238,7 @@ export default {
         }
         saveNebulaConfig(this.form)
             .then(res => {
-                this.$message('save success')
+                this.$message.success('Nebula配置提交成功')
                 this.saveGraphName()
             })
             .catch(err => {
