@@ -59,13 +59,11 @@ export const constantRoutes = [
     path: '/nebula',
     component: Layout,
     name: 'nebula 配置',
-    meta: { title: 'nebula 配置', icon: 'el-icon-s-help' },
      children: [
           {
             path: '',
-            name: 'nebula 配置',
             component: () => import('@/views/nebula/index'),
-            meta: { title: 'nebula 配置', icon: 'form' }
+            meta: { title: 'nebula 配置', icon: 'el-icon-s-help' }
           }
         ]
   },

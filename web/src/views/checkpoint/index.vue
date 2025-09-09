@@ -1,11 +1,11 @@
 <template>
   <div class="app-container">
     <el-form ref="form" :model="form" label-width="120px">
-      <el-form-item label="checkpoint path">
+      <el-form-item label="checkpointPath">
         <el-input v-model="form.path" placeholder="/tmp/checkpoint"/>
       </el-form-item>
       <el-form-item label="resume">
-      <el-input v-model="form.resume" placeholder=false />
+      <el-switch v-model="form.resume" active-text="" inactive-text=""/>
       </el-form-item>
       <el-form-item>
         <el-button type="primary" @click="onSubmit">确定</el-button>
@@ -29,7 +29,7 @@ export default {
   methods: {
     onSubmit() {
       saveCheckpoint({path:this.form.path, resume:this.form.resume}).then(response => {
-        this.$message('save success!')
+        this.$message.success('save success!')
       }).catch(
         error => {
             this.$message(

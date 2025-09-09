@@ -118,7 +118,7 @@
                   :loading="item.loadingColumns"
                   :disabled="!item.path"
                 >
-                  {{ item.loadingColumns ? '解析中...' : '解析列信息' }}
+                  {{ item.loadingColumns ? '解析中...' : '配置映射信息' }}
                 </el-button>
               </el-form-item>
             </el-form>
@@ -127,7 +127,7 @@
              <!-- 源点映射 -->
              <h5>源点类型映射</h5>
                <el-table :data="item.sourceMapping" border style="width: 100%;" stripe>
-                 <el-table-column prop="name" label="源字段" width="200">
+                 <el-table-column prop="name" label="源字段" min-width="50">
                     <template #default="scope">
                        <el-select v-model="scope.row.sourceField" placeholder="选择源字段" style="width:100%">
                           <el-option
@@ -176,7 +176,7 @@
                <!-- 目标点映射 -->
                <h5 style="margin-top: 20px;">目标点类型映射</h5>
                <el-table :data="item.targetMapping" border style="width: 100%;" stripe>
-                 <el-table-column prop="name" label="源字段" width="200">
+                 <el-table-column prop="name" label="源字段" min-width="50">
                    <template #default="scope">
                      <el-select v-model="scope.row.sourceField" placeholder="选择源字段" style="width:100%">
                        <el-option
@@ -224,10 +224,10 @@
              </div>
 
             <!-- 列映射表格 -->
-            <h5>属性映射</h5>
             <div v-if="item.columns && item.columns.length > 0" style="margin-top:20px">
+              <h5>属性映射</h5>
               <el-table :data="item.attrMapping" border style="width: 100%;" stripe>
-                <el-table-column prop="name" label="源字段" width="200">
+                <el-table-column prop="name" label="源字段" min-width="50">
                   <template #default="scope">
                     <el-select
                       v-model="scope.row.sourceField"

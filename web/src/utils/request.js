@@ -1,7 +1,8 @@
 import axios from 'axios'
 import { MessageBox, Message } from 'element-ui'
 import store from '@/store'
-import { getToken } from '@/utils/auth'
+import { getToken, removeToken } from '@/utils/auth'
+import router from '@/router'
 
 // create an axios instance
 const service = axios.create({
@@ -55,7 +56,7 @@ service.interceptors.response.use(
 
       // session 过期
       if(res.code === 401) {
-        store.dispatch('user/logout')
+        handleTokenExpired()
       }
 
       // 50008: Illegal token; 50012: Other clients logged in; 50014: Token expired;
@@ -78,13 +79,42 @@ service.interceptors.response.use(
   },
   error => {
     console.log('err' + error) // for debug
-    Message({
-      message: error.message,
-      type: 'error',
-      duration: 5 * 1000
-    })
+    if(error.response && error.response.data) {
+        const errorMessage = error.response.data.message || error.response.data.msg || error.message
+        if(errorMessage.includes("Missing request header 'X-Token'")
+            || errorMessage.includes("X-Token")
+            || errorMessage.includes("token")) {
+            handleTokenExpired()
+            return Promise.reject(error)
+        }
+        Message({
+              message: error.message,
+              type: 'error',
+              duration: 5 * 1000
+            })
+    } else{
+        Message({
+              message: error.message,
+              type: 'error',
+              duration: 5 * 1000
+            })
+    }
     return Promise.reject(error)
   }
 )
+
+function handleTokenExpired() {
+    removeToken()
+    store.commit('user/SET_TOKEN', '')
+
+    Message({
+        message: '登录已过期，请重新登录',
+        type: 'warning',
+        duration: 1000,
+        onClose: () => {
+            router.push('/login')
+        }
+    })
+}
 
 export default service
