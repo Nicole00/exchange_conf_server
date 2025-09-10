@@ -28,3 +28,15 @@ export function generateConfig(data){
         }
     })
 }
+
+export function importData(data) {
+    return request({
+        url: '/api/datasource/import',
+        method: 'get',
+        params: {
+            executorNum: data.executorNum,
+            executorCore: data.executorCore
+        }
+    })
+
+}

@@ -240,6 +240,7 @@ export default {
             .then(res => {
                 this.$message.success('Nebula配置提交成功')
                 this.saveGraphName()
+                this.$router.push({ path: '/error' })
             })
             .catch(err => {
                 console.error('save nebula configs error:', err)

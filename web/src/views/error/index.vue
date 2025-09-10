@@ -29,7 +29,7 @@ export default {
   methods: {
     onSubmit() {
       saveErrors({path: this.form.path, records:this.form.records}).then(response => {
-        this.$message('save success!')
+        this.$message.success('save success!')
         this.$router.push({ path: '/checkpoint' })
       }).catch(
         error => {

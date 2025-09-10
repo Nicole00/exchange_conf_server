@@ -11,6 +11,7 @@ import com.typesafe.config.ConfigObject;
 import com.typesafe.config.ConfigRenderOptions;
 import com.typesafe.config.ConfigValue;
 import com.typesafe.config.ConfigValueFactory;
+import com.vesoft.controller.ExchangeController;
 import com.vesoft.dal.NebulaConfigRequest;
 import com.vesoft.utils.ConfigRequest;
 import com.vesoft.utils.DataSourceType;
@@ -18,17 +19,36 @@ import com.vesoft.utils.EdgeConfig;
 import com.vesoft.utils.NodeConfig;
 import com.vesoft.utils.SourceConfig;
 import com.vesoft.utils.WriteMode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 @Service
 public class ConfigService {
+
+    private static final Logger log = LoggerFactory.getLogger(ConfigService.class);
+
+    @Value("${cli.name:cli-5.1.0.jar}")
+    private String cliName = "cli-5.1.0.jar";
+
     public static void main(String[] args) {
         NebulaConfigRequest nebulaConfig = new NebulaConfigRequest();
         nebulaConfig.setGraphAddr("127.0.0.1");
@@ -87,22 +107,29 @@ public class ConfigService {
         request.setSourceConfigs(sourceConfigs);
 
         ConfigService service      = new ConfigService();
-        String        configString = service.generateConfig(nebulaConfig, request);
+        String        configString = service.generateConfig(0L, nebulaConfig, request);
         System.out.println(configString);
 
     }
 
-    public String generateConfig(NebulaConfigRequest nebulaConfigRequest, ConfigRequest request) {
+    Map<Long, String> configContent = new HashMap<>();
+
+    public void removeConfig(Long sessionId) {
+        configContent.remove(sessionId);
+    }
+
+    public String generateConfig(Long sessionId, NebulaConfigRequest nebulaConfigRequest, ConfigRequest request) {
         Config configBuilder = ConfigFactory.parseString("")
                 .withValue("nebula", buildNebulaConfig(nebulaConfigRequest))
                 .withValue("error", buildErrorConfig(request))
                 .withValue("checkPoint", buildCheckpointConfig(request))
                 .withValue("sources", buildSourcesConfig(request));
         String rendered = configBuilder.root().render(ConfigRenderOptions.defaults()
-                                                   .setOriginComments(false)
-                                                   .setComments(false)
-                                                   .setFormatted(true));
+                                                              .setOriginComments(false)
+                                                              .setComments(false)
+                                                              .setFormatted(true));
 
+        configContent.put(sessionId, rendered);
         return rendered;
     }
 
@@ -268,8 +295,103 @@ public class ConfigService {
     }
 
 
-    private ConfigValue buildCompactList(List<String> list){
+    private ConfigValue buildCompactList(List<String> list) {
         String compactList = "[" + String.join(", ", list) + "]";
         return ConfigFactory.parseString("value: " + compactList).getValue("value");
+    }
+
+
+    public String importData(Long sessionId, int executorNum, int executorCore) {
+        if (!configContent.containsKey(sessionId)) {
+            throw new RuntimeException("配置未生成，请先生成配置");
+        }
+        String config   = configContent.get(sessionId);
+        String fileName = sessionId + ".conf";
+
+        // 获取当前工作目录（服务所在目录）
+        String currentWorkingDir = System.getProperty("user.dir");
+        File   configFile        = new File(currentWorkingDir, fileName);
+
+        // 1. 将配置内容写入文件
+        try (FileWriter writer = new FileWriter(configFile)) {
+            writer.write(config);
+            writer.flush();
+            log.info("配置文件已写入: " + configFile.getAbsolutePath());
+        } catch (IOException e) {
+            throw new RuntimeException("写入配置文件失败: " + e.getMessage(), e);
+        }
+
+        // 2. 构建执行命令
+        // 假设 cli-5.1.0.jar 也在当前工作目录下
+        String jarPath = Paths.get(currentWorkingDir, cliName).toString();
+        log.info("cli jar path: {}", jarPath);
+
+        int eNum  = executorNum == 0 ? 10 : executorNum;
+        int eCore = executorCore == 0 ? 10 : executorCore;
+        ProcessBuilder processBuilder = new ProcessBuilder(
+                "java", "-jar", jarPath,
+                "-f", configFile.getAbsolutePath(),
+                "-n", String.valueOf(eNum),
+                "-p", String.valueOf(eCore)
+        );
+
+        // 设置工作目录为当前目录
+        processBuilder.directory(new File(currentWorkingDir));
+
+        // 重定向错误流到输出流，以便一起捕获
+        processBuilder.redirectErrorStream(true);
+
+        Process process  = null;
+        String  output   = null;
+        int     exitCode = -1;
+
+        try {
+            // 3. 启动进程并执行命令
+            process = processBuilder.start();
+
+            // 4. 捕获命令输出
+            output = readProcessOutput(process.getInputStream());
+
+            // 5. 等待进程执行完成，并获取退出码
+            boolean finished = process.waitFor(1, TimeUnit.HOURS); // 设置1小时超时
+            if (finished) {
+                exitCode = process.exitValue();
+            } else {
+                throw new RuntimeException("前端等待超时，请去后台查看");
+            }
+
+            log.info("CLI命令执行完成，退出码: {} ", exitCode);
+            log.info("输出内容: {}", output);
+
+            // 6. 根据退出码判断执行结果
+            if (exitCode != 0) {
+                throw new RuntimeException("数据导入失败（退出码: " + exitCode + "）: " + output);
+            }
+
+            // 7. 返回输出内容给前端
+            return output;
+        } catch (IOException e) {
+            throw new RuntimeException("执行CLI命令时发生IO异常: " + e.getMessage(), e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt(); // 恢复中断状态
+            throw new RuntimeException("命令执行被中断", e);
+        }
+    }
+
+
+    /**
+     * 读取进程输出流的内容
+     */
+    private String readProcessOutput(InputStream inputStream) throws IOException {
+        StringBuilder outputBuilder = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(inputStream, StandardCharsets.UTF_8))) {
+
+            String line;
+            while ((line = reader.readLine()) != null) {
+                outputBuilder.append(line).append(System.lineSeparator());
+            }
+        }
+        return outputBuilder.toString().trim();
     }
 }

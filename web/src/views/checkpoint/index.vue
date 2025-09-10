@@ -30,6 +30,7 @@ export default {
     onSubmit() {
       saveCheckpoint({path:this.form.path, resume:this.form.resume}).then(response => {
         this.$message.success('save success!')
+        this.$router.push({ path: '/sources/hdfs' })
       }).catch(
         error => {
             this.$message(

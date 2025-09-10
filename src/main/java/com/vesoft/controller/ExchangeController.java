@@ -16,6 +16,7 @@ import com.vesoft.dal.GetGraphResponse;
 import com.vesoft.dal.GetSchemaResponse;
 import com.vesoft.dal.GetSourceParamsResponse;
 import com.vesoft.dal.GetTypesResponse;
+import com.vesoft.dal.ImportResponse;
 import com.vesoft.dal.NebulaConfigRequest;
 import com.vesoft.dal.NodeSchemaResponse;
 import com.vesoft.dal.NodeType;
@@ -101,6 +102,7 @@ public class ExchangeController {
             nebulaConfig.remove(sId);
             sourceConfigs.remove(sId);
             nebulaService.logout(sId);
+            configService.removeConfig(sId);
             response.setCode(0);
             return response;
         } catch (Exception e) {
@@ -165,7 +167,7 @@ public class ExchangeController {
                 return response;
             }
             // 获取服务的所有graphd 地址
-            String allGraphdAddress =  nebulaService.getAllGraphd(sId);
+            String allGraphdAddress = nebulaService.getAllGraphd(sId);
             request.setGraphAddr(allGraphdAddress);
             request.setUser(nebulaConfig.get(sId).getUser());
             request.setPasswd(nebulaConfig.get(sId).getPasswd());
@@ -497,7 +499,7 @@ public class ExchangeController {
                     edgeConfig.setIgnoreHangingEdge(ignoreHangingEdge);
                 }
             }
-            String configContent = configService.generateConfig(nebulaConfig.get(sId), configRequest);
+            String configContent = configService.generateConfig(sId, nebulaConfig.get(sId), configRequest);
             response.setCode(0);
             response.setConfig(configContent);
         } catch (Exception e) {
@@ -510,4 +512,23 @@ public class ExchangeController {
         return response;
     }
 
+
+    @GetMapping("import")
+    public ImportResponse importData(@RequestHeader(value = "X-Token", required = true) String sessionId,
+                                     @RequestParam int executorNum,
+                                     @RequestParam int executorCore) {
+        ImportResponse response = new ImportResponse();
+        log.info("enter import");
+        try {
+            Long   sId = Long.valueOf(sessionId);
+            String res = configService.importData(sId, executorNum, executorCore);
+            response.setCode(0);
+            response.setRes(res);
+            return response;
+        } catch (Exception e) {
+            log.error("import failed", e);
+            response.setMsg(e.getMessage());
+            return response;
+        }
+    }
 }

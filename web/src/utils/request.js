@@ -72,7 +72,7 @@ service.interceptors.response.use(
           })
         })
       }
-      return Promise.reject(new Error(res.message || 'Error'))
+      return Promise.reject()
     } else {
       return res
     }
@@ -87,17 +87,6 @@ service.interceptors.response.use(
             handleTokenExpired()
             return Promise.reject(error)
         }
-        Message({
-              message: error.message,
-              type: 'error',
-              duration: 5 * 1000
-            })
-    } else{
-        Message({
-              message: error.message,
-              type: 'error',
-              duration: 5 * 1000
-            })
     }
     return Promise.reject(error)
   }
