@@ -45,6 +45,22 @@ public class NebulaService {
         }
     }
 
+    public String getAllGraphd(Long sessionId) throws Exception {
+        ResultSet     res = checkAndGetClient(sessionId).execute("SHOW SERVICES GRAPH");
+        StringBuilder sb  = new StringBuilder();
+        while (res.hasNext()) {
+            ResultSet.Record row = res.next();
+            sb.append(row.get("host").asString())
+                    .append(":")
+                    .append(row.get("port").toString())
+                    .append(",");
+        }
+        if (sb.length() > 0) {
+            sb.deleteCharAt(sb.length() - 1);
+        }
+        return sb.toString();
+    }
+
     public List<String> getSchema(Long sessionId) throws Exception {
         List<String> schemas = new ArrayList<>();
         ResultSet    res     = checkAndGetClient(sessionId).execute("SHOW SCHEMAS");

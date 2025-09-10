@@ -27,9 +27,10 @@ public class NebulaConfigRequest implements Serializable {
     private String       localTimeFormat;
     private String       zonedTimeFormat;
 
-    public NebulaConfigRequest(){}
+    public NebulaConfigRequest() {
+    }
 
-    public NebulaConfigRequest(String graphAddr, String user, String passwd){
+    public NebulaConfigRequest(String graphAddr, String user, String passwd) {
         this.graphAddr = graphAddr;
         this.user = user;
         this.passwd = passwd;
@@ -173,7 +174,7 @@ public class NebulaConfigRequest implements Serializable {
 
 
     public void format() {
-        if(schema == null || schema.isEmpty() || schema.equalsIgnoreCase("null")){
+        if (schema == null || schema.isEmpty() || schema.equalsIgnoreCase("null")) {
             schema = null;
         }
         if (timeZone == null
@@ -214,6 +215,9 @@ public class NebulaConfigRequest implements Serializable {
                 || zonedTimeFormat.isEmpty()
                 || zonedTimeFormat.equalsIgnoreCase("null")) {
             zonedTimeFormat = null;
+        }
+        if (ddl != null && !ddl.isEmpty()) {
+            ddl.removeIf(gql -> gql.trim().isEmpty());
         }
     }
 

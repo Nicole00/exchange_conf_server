@@ -120,6 +120,10 @@ public class ExchangeController {
             response.setCode(0);
             return response;
         } catch (Exception e) {
+            if (e.getMessage() != null
+                    && e.getMessage().toLowerCase().contains("session not found")) {
+                response.setCode(401);
+            }
             response.setMsg(e.getMessage());
             return response;
         }
@@ -136,6 +140,10 @@ public class ExchangeController {
             response.setCode(0);
             return response;
         } catch (Exception e) {
+            if (e.getMessage() != null
+                    && e.getMessage().toLowerCase().contains("session not found")) {
+                response.setCode(401);
+            }
             response.setMsg(e.getMessage());
             return response;
         }
@@ -146,46 +154,52 @@ public class ExchangeController {
             @RequestHeader(value = "X-Token", required = true) String sessionId,
             @RequestBody NebulaConfigRequest request) {
         log.info("enter setNebulaConfig:" + request);
+
         ConfigNebulaGraphResponse response = new ConfigNebulaGraphResponse();
-        Long                      sId      = Long.valueOf(sessionId);
-        if (!nebulaConfig.containsKey(sId)) {
-            log.info("session does not exist");
-            response.setCode(401);
-            response.setMsg("Session does not exist");
-            return response;
-        }
-        request.setGraphAddr(nebulaConfig.get(sId).getGraphAddr());
-        request.setUser(nebulaConfig.get(sId).getUser());
-        request.setPasswd(nebulaConfig.get(sId).getPasswd());
-        if (!baseConfig.containsKey(sId)) {
-            baseConfig.put(sId, new BaseConfig());
-        }
-        baseConfig.get(sId).setGraphName(request.getGraphName());
-
-        if (request.getGraphAddr() == null) {
-            log.error("graphAddr must be config");
-            response.setMsg("graphAddr must be config");
-            return response;
-        }
-
-        if (request.getUser() == null) {
-            response.setMsg("user must be config");
-            return response;
-        }
-
-        if (request.getPasswd() == null) {
-            response.setMsg("password must be config");
-        }
-
-        request.format();
-        this.nebulaConfig.put(sId, request);
-
         try {
+            Long sId = Long.valueOf(sessionId);
+            if (!nebulaConfig.containsKey(sId)) {
+                log.info("session does not exist");
+                response.setCode(401);
+                response.setMsg("Session does not exist");
+                return response;
+            }
+            // 获取服务的所有graphd 地址
+            String allGraphdAddress =  nebulaService.getAllGraphd(sId);
+            request.setGraphAddr(allGraphdAddress);
+            request.setUser(nebulaConfig.get(sId).getUser());
+            request.setPasswd(nebulaConfig.get(sId).getPasswd());
+            if (!baseConfig.containsKey(sId)) {
+                baseConfig.put(sId, new BaseConfig());
+            }
+            baseConfig.get(sId).setGraphName(request.getGraphName());
+
+            if (request.getGraphAddr() == null) {
+                log.error("graphAddr must be config");
+                response.setMsg("graphAddr must be config");
+                return response;
+            }
+
+            if (request.getUser() == null) {
+                response.setMsg("user must be config");
+                return response;
+            }
+
+            if (request.getPasswd() == null) {
+                response.setMsg("password must be config");
+            }
+
+            request.format();
+            this.nebulaConfig.put(sId, request);
             nebulaService.configNebula(sId, request);
             response.setCode(0);
             return response;
         } catch (Exception e) {
             log.error("connect nebula failed", e);
+            if (e.getMessage() != null
+                    && e.getMessage().toLowerCase().contains("session not found")) {
+                response.setCode(401);
+            }
             response.setMsg(e.getMessage());
             return response;
         }
@@ -238,7 +252,8 @@ public class ExchangeController {
             response.setTypes(nodeTypes);
             return response;
         } catch (Exception e) {
-            if (e.getMessage().toLowerCase().contains("session not found")) {
+            if (e.getMessage() != null
+                    && e.getMessage().toLowerCase().contains("session not found")) {
                 response.setCode(401);
             }
             response.setMsg(e.getMessage());
@@ -257,7 +272,8 @@ public class ExchangeController {
             response.setTypes(edgeTypes);
             return response;
         } catch (Exception e) {
-            if (e.getMessage().toLowerCase().contains("session not found")) {
+            if (e.getMessage() != null
+                    && e.getMessage().toLowerCase().contains("session not found")) {
                 response.setCode(401);
             }
             response.setMsg(e.getMessage());
@@ -361,7 +377,8 @@ public class ExchangeController {
             return response;
         } catch (Exception e) {
             log.error("getNodeSchema error", e);
-            if (e.getMessage().toLowerCase().contains("session not found")) {
+            if (e.getMessage() != null
+                    && e.getMessage().toLowerCase().contains("session not found")) {
                 response.setCode(401);
             }
             response.setMsg(e.getMessage());
@@ -403,7 +420,8 @@ public class ExchangeController {
             return response;
         } catch (Exception e) {
             log.error("getNodeSchema error", e);
-            if (e.getMessage().toLowerCase().contains("session not found")) {
+            if (e.getMessage() != null
+                    && e.getMessage().toLowerCase().contains("session not found")) {
                 response.setCode(401);
             }
             response.setMsg(e.getMessage());
@@ -425,6 +443,10 @@ public class ExchangeController {
             response.setCode(0);
         } catch (Exception e) {
             log.error("add source configs error,", e);
+            if (e.getMessage() != null
+                    && e.getMessage().toLowerCase().contains("session not found")) {
+                response.setCode(401);
+            }
             response.setMsg("add source configs error:" + e.getMessage());
         }
         return response;
@@ -479,6 +501,10 @@ public class ExchangeController {
             response.setCode(0);
             response.setConfig(configContent);
         } catch (Exception e) {
+            if (e.getMessage() != null
+                    && e.getMessage().toLowerCase().contains("session not found")) {
+                response.setCode(401);
+            }
             response.setMsg(e.getMessage());
         }
         return response;

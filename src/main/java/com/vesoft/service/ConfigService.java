@@ -110,7 +110,6 @@ public class ConfigService {
         Map<String, Object> nebulaMap = new LinkedHashMap<>();
         nebulaMap.put("graphAddr", request.getGraphAddr());
         nebulaMap.put("graphName", request.getGraphName());
-        nebulaMap.put("schema", request.getSchema());
         nebulaMap.put("user", request.getUser());
         nebulaMap.put("passwd", request.getPasswd());
 
@@ -127,6 +126,7 @@ public class ConfigService {
             nebulaMap.put("enableDataCheck", true);
         }
         // 添加时间格式配置
+        addIfNotNull(nebulaMap, "schema", request.getSchema());
         addIfNotNull(nebulaMap, "timezone", request.getTimezone());
         addIfNotNull(nebulaMap, "dateFormat", request.getDateFormat());
         addIfNotNull(nebulaMap, "localDatetimeFormat", request.getLocalDatetimeFormat());
