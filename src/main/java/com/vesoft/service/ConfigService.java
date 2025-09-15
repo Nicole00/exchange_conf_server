@@ -187,7 +187,7 @@ public class ConfigService {
                 case JDBC:
                     sourceMap.put("url", sourceConfig.getParams().get("url"));
                     sourceMap.put("driver", sourceConfig.getParams().get("driver"));
-                    sourceMap.put("user", sourceConfig.getParams().get("user"));
+                    sourceMap.put("user", sourceConfig.getParams().get("username"));
                     sourceMap.put("password", sourceConfig.getParams().get("password"));
                     addIfNotNull(sourceMap, "table", sourceConfig.getParams().getOrDefault("table", null));
                     addIfNotNull(sourceMap, "statement", sourceConfig.getParams().getOrDefault("statement", null));

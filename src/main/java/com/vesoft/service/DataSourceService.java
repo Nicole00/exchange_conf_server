@@ -163,12 +163,19 @@ public class DataSourceService {
 
 
     private List<List<String>> getJdbcColumns(DataSourceConnection connection) throws Exception {
-        String url      = connection.getConnectionParam().get("url");
-        String table    = connection.getConnectionParam().getOrDefault("table", null);
+        String url   = connection.getConnectionParam().get("url");
+        String table = connection.getConnectionParam().getOrDefault("table", null);
+        if (table != null && table.isEmpty()) {
+            table = null;
+        }
+
         String username = connection.getConnectionParam().get("username");
         String password = connection.getConnectionParam().get("password");
         String query    = connection.getConnectionParam().getOrDefault("query", null);
-        String driver   = connection.getConnectionParam().get("driver");
+        if (query != null && query.isEmpty()) {
+            query = null;
+        }
+        String driver = connection.getConnectionParam().get("driver");
 
         if (table == null && query == null) {
             throw new IllegalArgumentException("Either table or query should be config.");
@@ -202,7 +209,7 @@ public class DataSourceService {
             ResultSetMetaData metaData    = rs.getMetaData();
             int               columnCount = metaData.getColumnCount();
 
-            for (int i = 0; i < columnCount; i++) {
+            for (int i = 1; i <= columnCount; i++) {
                 columns.add(metaData.getColumnName(i));
             }
             if (rs.next()) {
