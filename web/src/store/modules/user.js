@@ -20,7 +20,7 @@ const mutations = {
     state.token = token
     localStorage.setItem('token', token)
   },
-  REMOTE_TOKEN: (state) => {
+  REMOVE_TOKEN: (state) => {
     state.token = ''
     localStorage.removeItem('token')
   },

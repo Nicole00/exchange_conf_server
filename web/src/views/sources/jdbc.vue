@@ -327,7 +327,7 @@ export default {
         sourceType: 'JDBC',
         type: '',
         url: '',
-        driver: '',
+        driver: 'com.mysql.cj.jdbc.Driver',
         user: '',
         password: '',
         table: '',
@@ -580,7 +580,7 @@ export default {
     async submitConfig() {
         try{
             const invalidPaths = this.paths.filter(item => {
-                !item.path || !item.selectedType || !item.type
+                !item.url || !item.selectedType || !item.type || !item.user || !item.password ||(!item.table && !item.query)
             })
             if(invalidPaths.length > 0){
                 this.$message.error('请完善所有必填字段')
@@ -594,13 +594,13 @@ export default {
             // 调用后端接口
             const response = await saveConfig(configRequest)
             if(response.code === 0) {
-                this.$message.success('配置提交成功')
+                this.$message.success('JDBC配置提交成功')
             }else{
-                this.$message.error(response.msg || '配置提交失败')
+                this.$message.error(response.msg || 'JDBC配置提交失败')
             }
         } catch(error){
             console.error('提交配置错误：', error)
-            this.$message.error('提交配置失败:' + (error.message || '未知错误'))
+            this.$message.error('JDBC提交配置失败:' + (error.message || '未知错误'))
         }
     },
 

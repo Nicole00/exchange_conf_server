@@ -17,6 +17,7 @@ import com.vesoft.dal.GetSchemaResponse;
 import com.vesoft.dal.GetSourceParamsResponse;
 import com.vesoft.dal.GetTypesResponse;
 import com.vesoft.dal.ImportResponse;
+import com.vesoft.dal.Nebula3SpacesResponse;
 import com.vesoft.dal.NebulaConfigRequest;
 import com.vesoft.dal.NodeSchemaResponse;
 import com.vesoft.dal.NodeType;
@@ -32,6 +33,7 @@ import com.vesoft.utils.EdgeConfig;
 import com.vesoft.utils.NodeConfig;
 import com.vesoft.utils.SourceConfig;
 import com.vesoft.utils.WriteMode;
+import org.checkerframework.checker.units.qual.C;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +45,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import scala.Tuple2;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -357,6 +360,7 @@ public class ExchangeController {
             List<List<String>> columns = dataSourceService.getColumns(connection);
             response.setCode(0);
             response.setColumns(columns);
+            log.info("getColumns success. columns:{}", columns);
             return response;
         } catch (Exception e) {
             log.error("get columns failed", e);
@@ -426,6 +430,51 @@ public class ExchangeController {
                     && e.getMessage().toLowerCase().contains("session not found")) {
                 response.setCode(401);
             }
+            response.setMsg(e.getMessage());
+            return response;
+        }
+    }
+
+
+    @GetMapping("getSpaces")
+    public Nebula3SpacesResponse getSpaces(@RequestParam String server,
+                                           @RequestParam String user,
+                                           @RequestParam String password) {
+
+        log.info("enter getSpaces for nebula3");
+        Nebula3SpacesResponse response = new Nebula3SpacesResponse();
+        try {
+
+            List<String> spaces = dataSourceService.getSpaces(server, user, password);
+
+            response.setSpaces(spaces);
+            response.setMetaServer(dataSourceService.getMetaServer(server, user, password));
+            response.setCode(0);
+            return response;
+        } catch (Exception e) {
+            log.error("getSpaces for nebula3 error", e);
+            response.setMsg(e.getMessage());
+            return response;
+        }
+    }
+
+    @GetMapping("getTagAndEdges")
+    public Nebula3SpacesResponse getTagAndEdges(@RequestParam String server,
+                                                @RequestParam String user,
+                                                @RequestParam String password,
+                                                @RequestParam String space) {
+
+        log.info("enter getTagAndEdges for nebula3");
+        Nebula3SpacesResponse response = new Nebula3SpacesResponse();
+        try {
+
+            Tuple2<List<String>, List<String>> tagsAndEdges = dataSourceService.getTagAndEdges(server, user, password, space);
+            response.setTags(tagsAndEdges._1);
+            response.setEdges(tagsAndEdges._2);
+            response.setCode(0);
+            return response;
+        } catch (Exception e) {
+            log.error("getTagAndEdges for nebula3 error", e);
             response.setMsg(e.getMessage());
             return response;
         }
@@ -509,6 +558,18 @@ public class ExchangeController {
             }
             response.setMsg(e.getMessage());
         }
+        return response;
+    }
+
+    @GetMapping("cancel-config")
+    public CommonResponse cancelConfig(@RequestHeader(value = "X-Token", required = true) String sessionId) {
+        CommonResponse response = new CommonResponse();
+        log.info("enter cancelConfig");
+        Long sId = Long.valueOf(sessionId);
+        nebulaConfig.remove(sId);
+        sourceConfigs.remove(sId);
+        baseConfig.remove(sId);
+        response.setCode(0);
         return response;
     }
 

@@ -182,7 +182,7 @@ public class ConfigService {
                 case HIVE:
                     sourceMap.put("uris", sourceConfig.getParams().get("uris"));
                     sourceMap.put("defaultFs", sourceConfig.getParams().get("defaultFs"));
-                    sourceMap.put("statement", sourceConfig.getParams().get("statement"));
+                    sourceMap.put("statement", sourceConfig.getParams().get("query"));
                     break;
                 case JDBC:
                     sourceMap.put("url", sourceConfig.getParams().get("url"));

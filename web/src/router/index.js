@@ -58,7 +58,6 @@ export const constantRoutes = [
   {
     path: '/nebula',
     component: Layout,
-    name: 'nebula 配置',
      children: [
           {
             path: '',
@@ -139,7 +138,6 @@ export const constantRoutes = [
   {
     path: '/configs',
     component: Layout,
-    name: '生成配置',
      children: [
             {
                 path: '',
@@ -153,12 +151,10 @@ export const constantRoutes = [
   {
     path: '/import',
     component: Layout,
-    name: '导入',
      children: [
             {
                 path: '',
                 component: () => import('@/views/import/index'),
-                name: 'config',
                 meta: { title: '提交导入', icon: 'el-icon-s-help'}
             }
         ]

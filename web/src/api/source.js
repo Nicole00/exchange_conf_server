@@ -29,6 +29,13 @@ export function generateConfig(data){
     })
 }
 
+export function cancelConfigs(){
+    return request({
+        url: '/api/datasource/cancel-config',
+        method: 'get'
+    })
+}
+
 export function importData(data) {
     return request({
         url: '/api/datasource/import',
@@ -38,5 +45,31 @@ export function importData(data) {
             executorCore: data.executorCore
         }
     })
+}
 
+
+// function for nebula 3
+export function fetchSpaces(data) {
+    return request({
+        url: '/api/datasource/getSpaces',
+        method: 'get',
+        params: {
+            server: data.server,
+            user: data.user,
+            password: data.password
+        }
+    })
+}
+
+export function fetchTagAndEdges(data){
+    return request({
+        url: '/api/datasource/getTagAndEdges',
+        method: 'get',
+        params: {
+            server: data.server,
+            user: data.user,
+            password: data.password,
+            space: data.space
+        }
+    })
 }

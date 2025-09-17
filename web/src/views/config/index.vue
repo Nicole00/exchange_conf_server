@@ -21,9 +21,18 @@
           <el-switch v-model="form.ignoreHangingEdge"></el-switch>
       </el-form-item>
 
-      <el-form-item>
-        <el-button type="primary" @click="onSubmit">生成配置</el-button>
-      </el-form-item>
+      <el-row :gutter="0" align="middle">
+        <el-col :span="3">
+          <el-form-item>
+            <el-button type="primary" @click="onSubmit">生成配置</el-button>
+          </el-form-item>
+        </el-col>
+        <el-col :span="5">
+          <el-form-item>
+            <el-button type="primary" @click="onCancel">清空配置</el-button>
+          </el-form-item>
+        </el-col>
+      </el-row>
 
       <!-- 配置内容显示框 -->
       <el-form-item v-if="form.configString" label="生成的配置">
@@ -46,7 +55,7 @@
 </template>
 
 <script>
-import { generateConfig } from '@/api/source'
+import { generateConfig, cancelConfigs } from '@/api/source'
 
 export default {
   data() {
@@ -82,6 +91,15 @@ export default {
         })
         .finally(() => {
             this.loading = false
+        })
+    },
+
+    onCancel() {
+        cancelConfigs().then(response => {
+                this.$message.success('清空配置成功')
+                this.form.configString = ''
+        }).catch(error => {
+            this.$message.error(error.message || '未知错误')
         })
     },
     async copyToClipboard() {

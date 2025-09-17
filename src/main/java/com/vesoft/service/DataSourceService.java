@@ -8,20 +8,27 @@ package com.vesoft.service;
 import ch.qos.logback.core.db.DataSourceConnectionSource;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.vesoft.nebula.client.graph.NebulaPoolConfig;
+import com.vesoft.nebula.client.graph.data.HostAddress;
+import com.vesoft.nebula.client.graph.data.Node;
+import com.vesoft.nebula.client.graph.data.Relationship;
+import com.vesoft.nebula.client.graph.data.ValueWrapper;
+import com.vesoft.nebula.client.graph.net.NebulaPool;
+import com.vesoft.nebula.client.graph.net.Session;
 import com.vesoft.nebula.client.meta.MetaClient;
 import com.vesoft.nebula.meta.ColumnDef;
-import com.vesoft.nebula.meta.EdgeItem;
 import com.vesoft.nebula.meta.Schema;
-import com.vesoft.nebula.meta.TagItem;
-import com.vesoft.schema.ColumnInfo;
 import com.vesoft.utils.DataSourceConnection;
-import com.vesoft.utils.DataSourceType;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.apache.spark.SparkConf;
+import org.apache.spark.sql.Dataset;
+import org.apache.spark.sql.Row;
+import org.apache.spark.sql.SparkSession;
 import org.springframework.stereotype.Service;
+import scala.Tuple2;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.URI;
@@ -32,8 +39,10 @@ import java.sql.ResultSetMetaData;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -78,6 +87,90 @@ public class DataSourceService {
     private void testHiveConnection(DataSourceConnection connection) {
 
     }
+
+    public String getMetaServer(String server, String user, String password) throws Exception {
+        NebulaPool                                    pool    = getPool(server);
+        Session                                       session = pool.getSession(user, password, true);
+        com.vesoft.nebula.client.graph.data.ResultSet res     = session.execute("show meta leader");
+        if (res.isSucceeded() && !res.isEmpty()) {
+            String metaServer = res.colValues("Meta Leader").get(0).asString();
+            return metaServer;
+        } else {
+            throw new RuntimeException("get meta leader failed: " + res.getErrorMessage());
+        }
+    }
+
+    public List<String> getSpaces(String server, String user, String password) throws Exception {
+        List<String> spaces  = new ArrayList<>();
+        NebulaPool   pool    = getPool(server);
+        Session      session = pool.getSession(user, password, true);
+        try {
+            com.vesoft.nebula.client.graph.data.ResultSet res = session.execute("SHOW SPACES");
+            if (!res.isSucceeded()) {
+                throw new RuntimeException("show spaces failed:" + res.getErrorMessage());
+            }
+
+
+            for (ValueWrapper value : res.colValues("Name")) {
+                spaces.add(value.asString());
+            }
+        } finally {
+            if (session != null) {
+                session.release();
+            }
+            pool.close();
+        }
+        return spaces;
+    }
+
+    public Tuple2<List<String>, List<String>> getTagAndEdges(String server, String user, String password, String space) throws Exception {
+        List<String> tags    = new ArrayList<>();
+        List<String> edges   = new ArrayList<>();
+        NebulaPool   pool    = getPool(server);
+        Session      session = pool.getSession(user, password, true);
+        try {
+            com.vesoft.nebula.client.graph.data.ResultSet res = session.execute("USE `" + space + "`");
+            if (!res.isSucceeded()) {
+                throw new RuntimeException("use spaces failed:" + res.getErrorMessage());
+            }
+
+
+            res = session.execute("SHOW TAGS");
+            if (!res.isSucceeded()) {
+                throw new RuntimeException("show tags failed:" + res.getErrorMessage());
+            }
+            for (ValueWrapper value : res.colValues("Name")) {
+                tags.add(value.asString());
+            }
+            res = session.execute("SHOW EDGES");
+            if (!res.isSucceeded()) {
+                throw new RuntimeException("show edges failed:" + res.getErrorMessage());
+            }
+            for (ValueWrapper value : res.colValues("Name")) {
+                edges.add(value.asString());
+            }
+        } finally {
+            if (session != null) {
+                session.release();
+            }
+            pool.close();
+        }
+
+        return Tuple2.apply(tags, edges);
+    }
+
+    private NebulaPool getPool(String server) throws Exception {
+        List<HostAddress> addr = new ArrayList<>();
+        for (String address : server.split(",")) {
+            String[] hostPort = address.split(":");
+            addr.add(new HostAddress(hostPort[0], Integer.parseInt(hostPort[1])));
+        }
+        NebulaPool       pool   = new NebulaPool();
+        NebulaPoolConfig config = new NebulaPoolConfig().setMaxConnSize(1).setMinConnSize(1);
+        pool.init(addr, config);
+        return pool;
+    }
+
 
     private void testNebula3Connection(DataSourceConnection connection) throws Exception {
         String     metaAddr   = connection.getConnectionParam().get("metaAddr");
@@ -232,127 +325,108 @@ public class DataSourceService {
         return headerAndData;
     }
 
+    public DataSourceService() {
+    }
+
     private List<List<String>> getHiveColumns(DataSourceConnection connection) throws Exception {
+        String       uris      = connection.getConnectionParam().get("uris");
+        String       defaultFs = connection.getConnectionParam().get("defaultFs");
+        String       query     = connection.getConnectionParam().get("query");
+        SparkSession spark     = null;
         try {
-            Class.forName("org.apache.hive.jdbc.HiveDriver");
-        } catch (ClassNotFoundException e) {
-            throw new RuntimeException("hive driver class not found", e);
-        }
+            SparkConf conf = new SparkConf()
+                    .setAppName("hive-query-app")
+                    .setMaster("local")
+                    .set("hive.metastore.uris", uris)
+                    .set("fs.defaultFS", defaultFs);
+            spark = SparkSession.builder()
+                    .config(conf)
+                    .enableHiveSupport()
+                    .getOrCreate();
+            String       tmpQuery = "SELECT * FROM (" + query + ") tmp LIMIT 1";
+            Dataset<Row> df       = spark.sql(tmpQuery);
+            df.show(20, false);
 
-        String uris      = connection.getConnectionParam().get("uris");
-        String defaultFs = connection.getConnectionParam().get("defaultFs");
-        String query     = connection.getConnectionParam().get("query");
+            List<List<String>> headerAndData = new ArrayList<>();
+            List<String>       columns       = Arrays.asList(df.schema().fieldNames());
+            List<String>       row           = new ArrayList<>();
+            Row                rowField      = df.first();
 
-        String   host     = null;
-        int      port;
-        String[] uriArray = uris.split(",");
-        if (uriArray.length > 0) {
-            String   firstUri = uriArray[0];
-            String[] parts    = firstUri.replace("thrift://", "").split(":");
-            host = parts[0];
-            port = Integer.parseInt(parts[1]);
-        } else {
-            throw new IllegalArgumentException("Invalid URIs format: " + uris);
-        }
-        String     jdbcUrl    = String.format("jdbc:hive2://%s:%d/default", host, port);
-        Properties properties = new Properties();
-        properties.setProperty("user", "hadoop");
-
-        Connection conn     = DriverManager.getConnection(jdbcUrl, properties);
-        String     database = null;
-        Pattern    pattern  = Pattern.compile("from\\s+([a-zA-Z0-9_]+(?:\\.[a-zA-Z0-9_]+)?)");
-        Matcher    matcher  = pattern.matcher(query.toLowerCase());
-        if (matcher.find()) {
-            int    start = matcher.start();
-            int    end   = matcher.end(1);
-            String table = query.substring(start, end);
-            if (table.contains(".")) {
-                database = table.split(".")[0];
-            }
-        }
-        if (database != null && !database.trim().isEmpty()) {
-            try (Statement stmt = conn.createStatement()) {
-                stmt.execute("USE " + database);
-            }
-        }
-
-        List<List<String>> headerAndData = new ArrayList<>();
-        List<String>       columns       = new ArrayList<>();
-        List<String>       row           = new ArrayList<>();
-        try (Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery("SELECT * FROM (" + query + ") tmp LIMIT 1")) {
-            ResultSetMetaData metaData = rs.getMetaData();
-            int               count    = metaData.getColumnCount();
-            for (int i = 1; i <= count; i++) {
-                columns.add(metaData.getColumnName(i));
-            }
-            if (rs.next()) {
-                for (String col : columns) {
-                    Object value = rs.getObject(col);
-                    if (value == null) {
-                        row.add(null);
-                    } else {
-                        row.add(value.toString());
-                    }
+            for (int index = 0; index < columns.size(); index++) {
+                if (rowField.isNullAt(index)) {
+                    row.add(null);
+                } else {
+                    row.add(rowField.get(index).toString());
                 }
             }
             headerAndData.add(columns);
             headerAndData.add(row);
+            return headerAndData;
+        } finally {
+            if (spark != null) {
+                spark.close();
+            }
         }
-        return headerAndData;
+
     }
 
 
     private List<List<String>> getNebula3Columns(DataSourceConnection connection) throws Exception {
-        String     metaAddr   = connection.getConnectionParam().get("metaAddr");
-        String     firstAddr  = metaAddr.split(",")[0];
-        String     host       = firstAddr.split(":")[0];
-        int        port       = Integer.parseInt(firstAddr.split(":")[1]);
-        MetaClient metaClient = new MetaClient(host, port);
-        metaClient.connect();
 
-        String spaceName = connection.getConnectionParam().get("space");
-        String label     = connection.getConnectionParam().get("label");
+        String     server    = connection.getConnectionParam().get("server");
+        String     spaceName = connection.getConnectionParam().get("space");
+        String     label     = connection.getConnectionParam().get("label");
+        String     user      = connection.getConnectionParam().get("user");
+        String     password  = connection.getConnectionParam().get("password");
+        boolean    isTag     = Boolean.parseBoolean(connection.getConnectionParam().get("isTag"));
+        NebulaPool pool      = getPool(server);
+        Session    session   = pool.getSession(user, password, true);
 
-        boolean       isTag  = false;
-        boolean       isEdge = false;
-        List<TagItem> tags   = metaClient.getTags(spaceName);
-        for (TagItem tag : tags) {
-            if (new String(tag.getTag_name(), "UTF-8").equals(label)) {
-                isTag = true;
-            }
-        }
-        if (!isTag) {
-            List<EdgeItem> edges = metaClient.getEdges(spaceName);
-            for (EdgeItem edge : edges) {
-                if (new String(edge.getEdge_name(), "UTF-8").equals(label)) {
-                    isEdge = true;
-                }
-            }
-        }
-
-        if (!isTag && !isEdge) {
-            throw new IllegalArgumentException("label does not exist in " + spaceName);
-        }
-
-        List<List<String>> headerAndData = new ArrayList<>();
-        List<String>       columns       = new ArrayList<>();
-        List<String>       row           = new ArrayList<>();
+        List<List<String>>                            headerAndData = new ArrayList<>();
+        List<String>                                  columns       = new ArrayList<>();
+        List<String>                                  row           = new ArrayList<>();
+        com.vesoft.nebula.client.graph.data.ResultSet res;
         if (isTag) {
-            Schema tagSchema = metaClient.getTag(spaceName, label);
-            columns.add("_id");
-            for (ColumnDef col : tagSchema.getColumns()) {
-                columns.add(new String(col.name, "UTF-8"));
+            res = session.execute(String.format("USE `%s`;MATCH(v:`%s`) return v limit 1", spaceName, label));
+            if (res.isSucceeded()) {
+                if (res.isEmpty()) {
+                    throw new RuntimeException(String.format("tag %s has no data.", label));
+                }
+                Node node = res.colValues("v").get(0).asNode();
+                columns.add("_id");
+                row.add(node.getId().toString());
+                Map<String, ValueWrapper> props = node.properties(label);
+                for (String p : props.keySet()) {
+                    columns.add(p);
+                    row.add(props.get(p).toString());
+                }
+            } else {
+                throw new RuntimeException("get tag data failed:" + res.getErrorMessage());
             }
         } else {
-            Schema edgeSchema = metaClient.getEdge(spaceName, label);
-            columns.add("_srcId");
-            columns.add("_dstId");
-            columns.add("_rank");
-            for (ColumnDef col : edgeSchema.getColumns()) {
-                columns.add(new String(col.name, "UTF-8"));
+            res = session.execute(String.format("USE `%s`;MATCH()-[e:`%s`]->() limit 1", spaceName, label));
+            if (res.isSucceeded()) {
+                if (res.isEmpty()) {
+                    throw new RuntimeException(String.format("edge %s has no data.", label));
+                }
+                Relationship edge = res.colValues("e").get(0).asRelationship();
+                columns.add("_srcId");
+                row.add(edge.srcId().toString());
+                columns.add("_dstId");
+                row.add(edge.dstId().toString());
+                columns.add("_rank");
+                row.add(Long.toString(edge.ranking()));
+                Map<String, ValueWrapper> props = edge.properties();
+                for (String p : props.keySet()) {
+                    columns.add(p);
+                    row.add(props.get(p).toString());
+                }
+            } else {
+                throw new RuntimeException("get edge data failed:" + res.getErrorMessage());
             }
         }
+        headerAndData.add(columns);
+        headerAndData.add(row);
         return headerAndData;
     }
 
