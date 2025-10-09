@@ -1,0 +1,18 @@
+数据源：
+一、HDFS
+hdfs://192.168.15.2:9000/tmp/sub_actor.csv
+
+二、JDBC
+url:     jdbc:mysql://192.168.8.149:3306/test
+driver:  com.mysql.cj.jdbc.Driver
+用户名:   nebula
+密码：    Nebula@123
+
+三、Hive
+uris:      thrift://192.168.8.149:9083
+defaultFs: hdfs://192.168.8.149:9000
+query:     select playerid as id, name, age from basketballplayer.player
+
+
+
+

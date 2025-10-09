@@ -128,7 +128,7 @@ export const constantRoutes = [
         },
         {
             path: '/sources/maxcompute',
-            component: () => import('@/views/sources/maxcompute'),
+            component: () => import('@/views/sources/hdfs'),
             name: 'maxcompute',
             meta: { title: 'MAXCOMPUTE配置', icon: 'el-icon-s-help'}
         }
